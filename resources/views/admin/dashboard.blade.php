@@ -4,7 +4,7 @@
 @section('header', 'Ringkasan Statistik & Aset PC')
 
 @section('content')
-<div x-data="{ openModal: false, submitting: false }">
+<div x-data="{ openModal: false, submitting: false }" x-cloak>
 
     <!-- 4 Kartu Ringkasan Statistik -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
