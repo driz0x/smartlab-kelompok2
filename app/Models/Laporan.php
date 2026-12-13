@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Laporan extends Model
 {
+    public const STATUSES = ['menunggu', 'diproses', 'selesai'];
+
     protected $table = 'laporans';
 
     protected $fillable = [
@@ -14,6 +16,8 @@ class Laporan extends Model
         'pc_id',
         'kategori_masalah',
         'deskripsi',
+        'catatan_laboran',
+        'handled_by',
         'status',
     ];
 
@@ -25,5 +29,10 @@ class Laporan extends Model
     public function pc(): BelongsTo
     {
         return $this->belongsTo(Pc::class);
+    }
+
+    public function handler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handled_by');
     }
 }

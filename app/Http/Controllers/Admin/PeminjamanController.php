@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Pc;
+use App\Models\Peminjaman;
+use App\Support\ActivityLogger;
+use App\Support\Notifier;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PeminjamanController extends Controller
+{
+    public function index(Request $request)
+    {
+        $status = $request->input('status', 'menunggu');
+
+        $query = Peminjaman::with(['user', 'pc', 'reviewer']);
+
+        if (in_array($status, Peminjaman::STATUSES, true)) {
+            $query->where('status', $status);
+        } else {
+            $status = 'semua';
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.strtolower((string) $request->search).'%';
+
+            $query->where(function ($q) use ($search) {
+                $q->whereRaw('LOWER(kode_booking) LIKE ?', [$search])
+                    ->orWhereHas('user', function ($userQuery) use ($search) {
+                        $userQuery->whereRaw('LOWER(name) LIKE ?', [$search])
+                            ->orWhereRaw('LOWER(nim_nip) LIKE ?', [$search]);
+                    })
+                    ->orWhereHas('pc', function ($pcQuery) use ($search) {
+                        $pcQuery->whereRaw('LOWER(kode_pc) LIKE ?', [$search])
+                            ->orWhereRaw('LOWER(nama_perangkat) LIKE ?', [$search]);
+                    });
+            });
+        }
+
+        $peminjamans = $query->orderByRaw("CASE WHEN status = 'menunggu' THEN 0 ELSE 1 END")
+            ->latest()
+            ->get();
+
+        $counts = [
+            'semua' => Peminjaman::count(),
+            'menunggu' => Peminjaman::where('status', 'menunggu')->count(),
+            'disetujui' => Peminjaman::where('status', 'disetujui')->count(),
+            'ditolak' => Peminjaman::where('status', 'ditolak')->count(),
+            'aktif' => Peminjaman::where('status', 'aktif')->count(),
+            'selesai' => Peminjaman::where('status', 'selesai')->count(),
+        ];
+
+        return view('admin.peminjamans.index', compact('peminjamans', 'counts', 'status'));
+    }
+
+    public function approve(Peminjaman $peminjaman)
+    {
+        if ($peminjaman->status !== 'menunggu') {
+            return back()->with('error', "Pengajuan {$peminjaman->kode_booking} sudah diproses sebelumnya.");
+        }
+
+        DB::transaction(function () use ($peminjaman) {
+            $pc = Pc::whereKey($peminjaman->pc_id)->lockForUpdate()->first();
+
+            if (! $pc) {
+                throw ValidationException::withMessages([
+                    'peminjaman' => 'Aset yang diajukan sudah tidak tersedia di sistem.',
+                ]);
+            }
+
+            if ($pc->status === 'maintenance') {
+                throw ValidationException::withMessages([
+                    'peminjaman' => "Aset {$pc->kode_pc} sedang dalam pemeliharaan dan belum dapat disetujui.",
+                ]);
+            }
+
+            $bentrok = Peminjaman::where('pc_id', $pc->id)
+                ->whereKeyNot($peminjaman->id)
+                ->whereIn('status', ['disetujui', 'aktif'])
+                ->whereDate('tanggal_pinjam', $peminjaman->tanggal_pinjam->toDateString())
+                ->where('jam_mulai', '<', $peminjaman->jam_selesai)
+                ->where('jam_selesai', '>', $peminjaman->jam_mulai)
+                ->exists();
+
+            if ($bentrok) {
+                throw ValidationException::withMessages([
+                    'peminjaman' => "Jadwal {$pc->kode_pc} pada {$peminjaman->tanggal_pinjam->translatedFormat('d M Y')} pukul "
+                        .substr($peminjaman->jam_mulai, 0, 5).'–'.substr($peminjaman->jam_selesai, 0, 5)
+                        .' bentrok dengan peminjaman lain yang sudah disetujui.',
+                ]);
+            }
+
+            $peminjaman->update([
+                'status' => 'disetujui',
+                'reviewed_by' => Auth::id(),
+                'reviewed_at' => now(),
+                'alasan_penolakan' => null,
+            ]);
+
+            $pc->update(['status' => 'dipinjam']);
+
+            Notifier::send(
+                $peminjaman->user_id,
+                'Peminjaman Disetujui',
+                "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui. "
+                    .'Silakan ambil perangkat sesuai jadwal yang diajukan.',
+                'persetujuan',
+                route('home'),
+            );
+
+            ActivityLogger::record(
+                'setujui_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                "Menyetujui peminjaman {$peminjaman->kode_booking} untuk aset {$pc->kode_pc}."
+            );
+        });
+
+        return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil disetujui.");
+    }
+
+    public function reject(Request $request, Peminjaman $peminjaman)
+    {
+        $validated = $request->validate([
+            'alasan_penolakan' => ['required', 'string', 'max:500'],
+        ], [
+            'alasan_penolakan.required' => 'Alasan penolakan wajib diisi.',
+        ]);
+
+        if ($peminjaman->status !== 'menunggu') {
+            return back()->with('error', "Pengajuan {$peminjaman->kode_booking} sudah diproses sebelumnya.");
+        }
+
+        DB::transaction(function () use ($peminjaman, $validated) {
+            $peminjaman->update([
+                'status' => 'ditolak',
+                'alasan_penolakan' => $validated['alasan_penolakan'],
+                'reviewed_by' => Auth::id(),
+                'reviewed_at' => now(),
+            ]);
+
+            $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
+
+            Notifier::send(
+                $peminjaman->user_id,
+                'Peminjaman Ditolak',
+                "Pengajuan {$peminjaman->kode_booking} untuk {$namaAset} ditolak. "
+                    ."Alasan: {$validated['alasan_penolakan']}",
+                'penolakan',
+                route('home'),
+            );
+
+            ActivityLogger::record(
+                'tolak_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                "Menolak peminjaman {$peminjaman->kode_booking}. Alasan: {$validated['alasan_penolakan']}"
+            );
+        });
+
+        return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil ditolak.");
+    }
+}

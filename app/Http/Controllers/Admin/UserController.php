@@ -19,8 +19,8 @@ class UserController extends Controller
             $search = strtolower($request->search);
             $query->where(function ($q) use ($search) {
                 $q->whereRaw('LOWER(name) LIKE ?', ["%{$search}%"])
-                  ->orWhereRaw('LOWER(nim_nip) LIKE ?', ["%{$search}%"])
-                  ->orWhereRaw('LOWER(email) LIKE ?', ["%{$search}%"]);
+                    ->orWhereRaw('LOWER(nim_nip) LIKE ?', ["%{$search}%"])
+                    ->orWhereRaw('LOWER(email) LIKE ?', ["%{$search}%"]);
             });
         }
 
@@ -31,9 +31,9 @@ class UserController extends Controller
         $users = $query->latest()->get();
 
         $counts = [
-            'total'     => User::count(),
+            'total' => User::count(),
             'mahasiswa' => User::where('role', 'mahasiswa')->count(),
-            'laboran'   => User::where('role', 'laboran')->count(),
+            'laboran' => User::where('role', 'laboran')->count(),
         ];
 
         return view('admin.users.index', compact('users', 'counts'));
@@ -42,18 +42,18 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name'     => ['required', 'string', 'max:255'],
-            'nim_nip'  => ['required', 'string', 'max:50', 'unique:users,nim_nip'],
-            'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role'     => ['required', Rule::in(['mahasiswa', 'laboran'])],
+            'name' => ['required', 'string', 'max:255'],
+            'nim_nip' => ['required', 'string', 'max:50', 'unique:users,nim_nip'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'role' => ['required', Rule::in(['mahasiswa', 'laboran'])],
             'password' => ['required', 'string', 'min:8'],
         ]);
 
         User::create([
-            'name'     => $validated['name'],
-            'nim_nip'  => $validated['nim_nip'],
-            'email'    => $validated['email'],
-            'role'     => $validated['role'],
+            'name' => $validated['name'],
+            'nim_nip' => $validated['nim_nip'],
+            'email' => $validated['email'],
+            'role' => $validated['role'],
             'password' => Hash::make($validated['password']),
         ]);
 
@@ -63,18 +63,18 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $validated = $request->validate([
-            'name'     => ['required', 'string', 'max:255'],
-            'nim_nip'  => ['required', 'string', 'max:50', Rule::unique('users', 'nim_nip')->ignore($user->id)],
-            'email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role'     => ['required', Rule::in(['mahasiswa', 'laboran'])],
+            'name' => ['required', 'string', 'max:255'],
+            'nim_nip' => ['required', 'string', 'max:50', Rule::unique('users', 'nim_nip')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'role' => ['required', Rule::in(['mahasiswa', 'laboran'])],
             'password' => ['nullable', 'string', 'min:8'],
         ]);
 
         $data = [
-            'name'    => $validated['name'],
+            'name' => $validated['name'],
             'nim_nip' => $validated['nim_nip'],
-            'email'   => $validated['email'],
-            'role'    => $validated['role'],
+            'email' => $validated['email'],
+            'role' => $validated['role'],
         ];
 
         if (! empty($validated['password'])) {

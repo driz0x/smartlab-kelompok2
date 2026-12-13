@@ -7,6 +7,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Peminjaman extends Model
 {
+    public const STATUSES = [
+        'menunggu',
+        'disetujui',
+        'ditolak',
+        'aktif',
+        'selesai',
+        'dibatalkan',
+    ];
+
     protected $table = 'peminjamans';
 
     protected $fillable = [
@@ -19,7 +28,20 @@ class Peminjaman extends Model
         'dosen_pembimbing',
         'keperluan',
         'status',
+        'sop_disetujui_at',
+        'reviewed_by',
+        'reviewed_at',
+        'alasan_penolakan',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'tanggal_pinjam' => 'date',
+            'sop_disetujui_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
@@ -29,5 +51,10 @@ class Peminjaman extends Model
     public function pc(): BelongsTo
     {
         return $this->belongsTo(Pc::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }

@@ -1,0 +1,543 @@
+@extends('layouts.admin')
+
+@section('title', 'Kelola Aset')
+@section('header', 'Kelola Aset')
+@section('subheader', 'Inventaris perangkat laboratorium dan generator QR Code')
+
+@section('content')
+@php
+    $statusChip = [
+        'tersedia'    => ['label' => 'Tersedia', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+        'dipinjam'    => ['label' => 'Dipinjam', 'class' => 'bg-[#eff6ff] text-[#1e40af]'],
+        'maintenance' => ['label' => 'Perbaikan', 'class' => 'bg-[#fffbeb] text-[#b45309]'],
+    ];
+@endphp
+
+<div x-data="assetManager()" @keydown.escape.window="openAddModal = false; openEditModal = false; qrModal = false">
+
+    <!-- Ringkasan Aset -->
+    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        @foreach ([
+            ['label' => 'Total Aset', 'value' => $counts['total'], 'bg' => 'bg-[#eff6ff]', 'icon' => 'package.svg'],
+            ['label' => 'Tersedia', 'value' => $counts['tersedia'], 'bg' => 'bg-[#ecfdf5]', 'icon' => 'monitor.svg'],
+            ['label' => 'Dipinjam', 'value' => $counts['dipinjam'], 'bg' => 'bg-[#fffbeb]', 'icon' => 'clock.svg'],
+            ['label' => 'Perbaikan', 'value' => $counts['maintenance'], 'bg' => 'bg-[#fef2f2]', 'icon' => 'alert.svg'],
+        ] as $card)
+            <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
+                <div class="flex h-8 w-8 items-center justify-center rounded-[10px] {{ $card['bg'] }}">
+                    <img src="{{ asset('images/icons/'.$card['icon']) }}" alt="" width="18" height="18">
+                </div>
+                <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $card['value'] }}</p>
+                <p class="mt-1 text-xs font-medium text-[#64748b]">{{ $card['label'] }}</p>
+            </div>
+        @endforeach
+    </section>
+
+    <!-- Pencarian & Filter -->
+    <section class="mt-3 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] lg:mt-4">
+        <form method="GET" action="{{ route('admin.pcs.index') }}" class="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div class="flex flex-1 items-center gap-2 rounded-[12px] border border-[#94a3b8] bg-white px-3 py-2.5">
+                <svg class="h-[18px] w-[18px] shrink-0 text-[#94a3b8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5"></path>
+                </svg>
+                <input type="search" name="search" value="{{ request('search') }}"
+                       placeholder="Cari aset, merek, atau no. inventaris"
+                       class="w-full border-0 bg-transparent p-0 text-[12px] text-[#0f172a] placeholder:text-[#94a3b8] focus:ring-0">
+            </div>
+
+            @if (request('kategori'))
+                <input type="hidden" name="kategori" value="{{ request('kategori') }}">
+            @endif
+
+            <select name="status" onchange="this.form.submit()"
+                    class="rounded-[12px] border-[#e2e8f0] py-2.5 text-xs font-semibold text-[#475569] focus:border-[#1e40af] focus:ring-[#1e40af]">
+                <option value="">Semua Status</option>
+                @foreach (['tersedia' => 'Tersedia', 'dipinjam' => 'Dipinjam', 'maintenance' => 'Perbaikan'] as $value => $label)
+                    <option value="{{ $value }}" {{ request('status') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select>
+
+            <div class="flex gap-2">
+                <button type="submit"
+                        class="rounded-[12px] bg-[#1e40af] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1d4ed8]">
+                    Terapkan
+                </button>
+                @if (request()->filled('search') || request()->filled('kategori') || request()->filled('status'))
+                    <a href="{{ route('admin.pcs.index') }}"
+                       class="rounded-[12px] bg-[#f1f5f9] px-4 py-2.5 text-xs font-semibold text-[#475569] transition hover:bg-slate-200">
+                        Reset
+                    </a>
+                @endif
+            </div>
+        </form>
+
+        <!-- Filter Kategori -->
+        <div class="scrollbar-slim mt-3 flex gap-2 overflow-x-auto pb-1">
+            @php
+                $kategoriAktif = request('kategori', '');
+                $kategoriChips = ['' => 'Semua'] + array_combine(\App\Models\Pc::KATEGORI, \App\Models\Pc::KATEGORI);
+            @endphp
+            @foreach ($kategoriChips as $value => $label)
+                <a href="{{ route('admin.pcs.index', array_filter(['search' => request('search'), 'status' => request('status'), 'kategori' => $value])) }}"
+                   class="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition
+                   {{ $kategoriAktif === $value ? 'bg-[#1e40af] text-white' : 'bg-[#f1f5f9] text-[#64748b] hover:bg-slate-200' }}">
+                    {{ $label }}
+                </a>
+            @endforeach
+        </div>
+    </section>
+
+    <!-- Daftar Aset -->
+    <section class="mt-3 lg:mt-4">
+        <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-sm font-bold text-[#0f172a]">Daftar Perangkat</h2>
+                <p class="mt-0.5 text-[11px] text-[#64748b]">{{ $pcs->count() }} perangkat ditampilkan</p>
+            </div>
+            <button type="button" @click="openAddModal = true"
+                    class="inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#1e40af] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(30,64,175,0.22)] transition hover:bg-[#1d4ed8] active:scale-[0.99]">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"></path>
+                </svg>
+                Tambah Aset
+            </button>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            @forelse ($pcs as $pc)
+                @php
+                    $chip = $statusChip[$pc->status] ?? ['label' => ucfirst($pc->status), 'class' => 'bg-slate-100 text-slate-600'];
+                    $meta = trim(($pc->lokasi ?? '').($pc->nomor_meja ? ' • Meja '.$pc->nomor_meja : ''));
+                @endphp
+                <article class="flex flex-col gap-3 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:border-[#bfdbfe] hover:shadow-[0px_8px_20px_0px_#0f172914]">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[12px] bg-[#f1f5f9]">
+                            <img src="{{ asset('images/icons/monitor.svg') }}" alt="" width="24" height="24">
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-[14px] font-semibold text-[#0f172a]">{{ $pc->nama_perangkat }}</p>
+                            <p class="mt-0.5 truncate text-[11px] text-[#64748b]">
+                                {{ $pc->kode_pc }} &bull; {{ $pc->kategori }}
+                            </p>
+                            <p class="mt-0.5 truncate text-[11px] text-[#94a3b8]">
+                                {{ $meta ?: 'Lokasi belum diisi' }}
+                            </p>
+                        </div>
+
+                        <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $chip['class'] }}">
+                            {{ $chip['label'] }}
+                        </span>
+                    </div>
+
+                    @if ($pc->spesifikasi)
+                        <p class="line-clamp-2 rounded-[10px] bg-[#f8fafc] px-3 py-2 text-[11px] leading-relaxed text-[#64748b]">
+                            {{ $pc->spesifikasi }}
+                        </p>
+                    @endif
+
+                    <div class="mt-auto flex items-center gap-2 border-t border-[#e2e8f0] pt-3">
+                        <button type="button"
+                                data-qr-code="{{ $pc->kode_pc }}"
+                                data-qr-name="{{ $pc->nama_perangkat }}"
+                                data-qr-meta="{{ $meta ?: $pc->lokasi }}"
+                                @click="showQr($el.dataset)"
+                                class="inline-flex items-center gap-1.5 rounded-[10px] bg-[#eff6ff] px-3 py-2 text-[11px] font-semibold text-[#1e40af] transition hover:bg-[#dbeafe]">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14 14h2v2h-2v-2zm4 0h2v2h-2v-2zm-4 4h2v2h-2v-2zm4 0h2v2h-2v-2z"></path>
+                            </svg>
+                            QR Code
+                        </button>
+
+                        <button type="button"
+                                data-id="{{ $pc->id }}"
+                                data-kode-pc="{{ $pc->kode_pc }}"
+                                data-nama-perangkat="{{ $pc->nama_perangkat }}"
+                                data-kategori="{{ $pc->kategori }}"
+                                data-lokasi="{{ $pc->lokasi }}"
+                                data-nomor-meja="{{ $pc->nomor_meja }}"
+                                data-spesifikasi="{{ $pc->spesifikasi }}"
+                                data-status="{{ $pc->status }}"
+                                @click="openEdit($el.dataset)"
+                                class="inline-flex items-center gap-1.5 rounded-[10px] bg-[#f1f5f9] px-3 py-2 text-[11px] font-semibold text-[#475569] transition hover:bg-slate-200">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4l10.5-10.5a2.1 2.1 0 00-3-3L5 17v3z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 7.5l3 3"></path>
+                            </svg>
+                            Ubah
+                        </button>
+
+                        <form action="{{ route('admin.pcs.destroy', $pc) }}" method="POST" class="ml-auto"
+                              onsubmit="return confirm('Hapus aset {{ $pc->kode_pc }}? Aset dengan riwayat transaksi akan diarsipkan.');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit"
+                                    class="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#fef2f2] text-[#b91c1c] transition hover:bg-red-100"
+                                    aria-label="Hapus {{ $pc->kode_pc }}">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13"></path>
+                                </svg>
+                            </button>
+                        </form>
+                    </div>
+                </article>
+            @empty
+                <div class="sm:col-span-2 xl:col-span-3 rounded-[16px] border border-dashed border-[#e2e8f0] bg-white p-10 text-center">
+                    <p class="text-sm font-semibold text-[#475569]">Belum ada perangkat yang cocok</p>
+                    <p class="mt-1 text-xs text-[#94a3b8]">Tambahkan aset baru atau ubah kata kunci pencarian Anda.</p>
+                </div>
+            @endforelse
+        </div>
+    </section>
+
+    {{-- Modal Tambah Aset --}}
+    <div x-show="openAddModal" x-cloak style="display: none;"
+         class="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f172a]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div @click.away="openAddModal = false"
+             class="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-[#0f172a]">Tambah Perangkat Baru</h3>
+                    <p class="mt-0.5 text-xs text-[#64748b]">Lengkapi data aset laboratorium di bawah ini.</p>
+                </div>
+                <button type="button" @click="openAddModal = false"
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition hover:bg-slate-200"
+                        aria-label="Tutup">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <form action="{{ route('admin.pcs.store') }}" method="POST" @submit="submitting = true" class="space-y-4">
+                @csrf
+                @include('admin.pcs.partials.form-fields', ['prefix' => 'add'])
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="openAddModal = false"
+                            class="rounded-xl bg-[#f1f5f9] px-4 py-2.5 text-sm font-semibold text-[#475569] transition hover:bg-slate-200">
+                        Batal
+                    </button>
+                    <button type="submit" :disabled="submitting"
+                            class="inline-flex items-center gap-2 rounded-xl bg-[#1e40af] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-75">
+                        <svg x-show="submitting" class="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span x-text="submitting ? 'Menyimpan...' : 'Simpan Aset'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal Edit Aset --}}
+    <div x-show="openEditModal" x-cloak style="display: none;"
+         class="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f172a]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div @click.away="openEditModal = false"
+             class="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-[#0f172a]">Ubah Data Aset</h3>
+                    <p class="mt-0.5 text-xs text-[#64748b]">Perbarui identitas, lokasi, spesifikasi, atau status perangkat.</p>
+                </div>
+                <button type="button" @click="openEditModal = false"
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition hover:bg-slate-200"
+                        aria-label="Tutup">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <form :action="editUrl" method="POST" @submit="submitting = true" class="space-y-4">
+                @csrf
+                @method('PUT')
+                @include('admin.pcs.partials.form-fields', ['prefix' => 'edit'])
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="openEditModal = false"
+                            class="rounded-xl bg-[#f1f5f9] px-4 py-2.5 text-sm font-semibold text-[#475569] transition hover:bg-slate-200">
+                        Batal
+                    </button>
+                    <button type="submit" :disabled="submitting"
+                            class="inline-flex items-center gap-2 rounded-xl bg-[#1e40af] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-75">
+                        <svg x-show="submitting" class="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span x-text="submitting ? 'Memperbarui...' : 'Simpan Perubahan'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal QR Code --}}
+    <div x-show="qrModal" x-cloak style="display: none;"
+         class="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f172a]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div @click.away="qrModal = false"
+             class="w-full rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-sm sm:rounded-3xl sm:p-6">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-[#0f172a]">QR Code Aset</h3>
+                    <p class="mt-0.5 text-xs text-[#64748b]">Tempelkan pada perangkat agar mahasiswa dapat memindai.</p>
+                </div>
+                <button type="button" @click="qrModal = false"
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition hover:bg-slate-200"
+                        aria-label="Tutup">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="rounded-[16px] border border-[#e2e8f0] bg-[#f8fafc] p-4 text-center">
+                <div class="relative flex min-h-[224px] items-center justify-center">
+                    <img :src="qrImageData" x-show="qrImageData" x-cloak
+                         alt="QR Code Aset"
+                         class="w-[220px] h-[220px] rounded-xl mx-auto">
+
+                    <div x-show="qrLoading" x-cloak
+                         class="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-[#f8fafc]">
+                        <svg class="h-6 w-6 animate-spin text-[#1e40af]" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <p class="text-[11px] font-semibold text-[#64748b]">Membuat QR Code&hellip;</p>
+                    </div>
+
+                    <p x-show="qrError" x-cloak x-text="qrError"
+                       class="text-[11px] font-semibold text-[#b91c1c]"></p>
+                </div>
+
+                <p class="mt-3 text-[13px] font-bold text-[#0f172a]" x-text="qrName"></p>
+                <p class="mt-0.5 text-[11px] text-[#64748b]" x-text="qrMeta"></p>
+                <p class="mt-2 inline-flex rounded-full bg-[#eff6ff] px-3 py-1 text-[11px] font-bold tracking-wide text-[#1e40af]" x-text="qrCode"></p>
+                <p class="mt-2 break-all text-[10px] leading-relaxed text-[#94a3b8]" x-text="qrUrl"></p>
+            </div>
+
+            <div class="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" @click="downloadQr()"
+                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#f1f5f9] px-4 py-2.5 text-sm font-semibold text-[#0f172a] transition hover:bg-slate-200">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"></path>
+                    </svg>
+                    Unduh
+                </button>
+                <button type="button" @click="printQr()"
+                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1e40af] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8]">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 9V4h10v5M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v6H7v-6z"></path>
+                    </svg>
+                    Cetak
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@endsection
+
+@push('scripts')
+    {{-- Library QR "qrcode" (browser build UMD) dimuat lebih dulu sebagai script
+         klasik agar global `QRCode` (API QRCode.toDataURL) sudah tersedia saat
+         modal QR Code dipakai.
+
+         Catatan: `qrcode@1.5.4/build/qrcode.min.js` tidak tersedia (404) karena
+         paket npm `qrcode` sejak 1.5.2 tidak lagi mem-publish folder `build/`.
+         Versi terakhir yang menyertakan browser build identik adalah 1.5.1. --}}
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+
+    {{-- Seluruh logika Alpine didefinisikan di sini, bukan inline di atribut HTML. --}}
+    <script>
+        function assetManager() {
+            return {
+                openAddModal: false,
+                openEditModal: false,
+                submitting: false,
+
+                editPc: {
+                    id: '',
+                    kode_pc: '',
+                    nama_perangkat: '',
+                    kategori: 'PC & Komputer',
+                    lokasi: '',
+                    nomor_meja: '',
+                    spesifikasi: '',
+                    status: 'tersedia'
+                },
+                editUrl: '',
+
+                openEdit(asset) {
+                    const data = asset || {};
+
+                    this.editPc = {
+                        id: data.id || '',
+                        kode_pc: data.kodePc || '',
+                        nama_perangkat: data.namaPerangkat || '',
+                        kategori: data.kategori || 'PC & Komputer',
+                        lokasi: data.lokasi || '',
+                        nomor_meja: data.nomorMeja || '',
+                        spesifikasi: data.spesifikasi || '',
+                        status: data.status || 'tersedia'
+                    };
+
+                    this.editUrl = @json(url('/admin/pcs')) + '/' + this.editPc.id;
+                    this.openEditModal = true;
+                },
+
+                /* ------------------------------------------------------------
+                 * QR Code
+                 * Tombol "QR Code" memanggil showQr(), modal memakai qrModal,
+                 * dan PNG hasil QRCode.toDataURL() disimpan pada state
+                 * reaktif `qrImageData` sehingga langsung tampil di <img>.
+                 * ---------------------------------------------------------- */
+                qrModal: false,
+                qrCode: '',
+                qrName: '',
+                qrMeta: '',
+                qrUrl: '',
+                qrImageData: '',
+                qrLoading: false,
+                qrError: '',
+
+                showQr(asset) {
+                    const data = asset || {};
+
+                    this.qrCode = data.qrCode || '';
+                    this.qrName = data.qrName || '';
+                    this.qrMeta = data.qrMeta || '';
+                    this.qrUrl = [
+                        'SmartLab',
+                        this.qrCode,
+                        this.qrName,
+                        this.qrMeta
+                    ].filter(Boolean).join(' | ');
+
+                    this.qrImageData = '';
+                    this.qrError = '';
+                    this.qrModal = true;
+                    this.$nextTick(() => this.renderQr());
+                },
+
+                renderQr() {
+                    const payload = this.qrUrl;
+
+                    if (! payload) {
+                        this.qrLoading = false;
+                        this.qrImageData = '';
+                        this.qrError = 'Data aset belum lengkap sehingga QR Code tidak dapat dibuat.';
+
+                        return;
+                    }
+
+                    if (typeof QRCode === 'undefined' || typeof QRCode.toDataURL !== 'function') {
+                        this.qrLoading = false;
+                        this.qrImageData = '';
+                        this.qrError = 'Library QR Code gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.';
+
+                        return;
+                    }
+
+                    this.qrLoading = true;
+                    this.qrError = '';
+
+                    QRCode.toDataURL(payload, { width: 220, margin: 1 }, (err, url) => {
+                        // Abaikan hasil yang sudah basi (pengguna memilih aset lain).
+                        if (payload !== this.qrUrl) {
+                            return;
+                        }
+
+                        this.qrLoading = false;
+
+                        if (err || ! url) {
+                            this.qrImageData = '';
+                            this.qrError = 'QR Code gagal dibuat. Silakan tutup lalu buka kembali modal ini.';
+
+                            return;
+                        }
+
+                        this.qrImageData = url;
+                    });
+                },
+
+                downloadQr() {
+                    if (! this.qrImageData) {
+                        window.alert('QR Code belum siap. Tunggu sebentar lalu coba lagi.');
+
+                        return;
+                    }
+
+                    const link = document.createElement('a');
+
+                    link.href = this.qrImageData;
+                    link.download = `qr-${this.qrCode || 'aset'}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                },
+
+                printQr() {
+                    if (! this.qrImageData) {
+                        window.alert('QR Code belum siap. Tunggu sebentar lalu coba lagi.');
+
+                        return;
+                    }
+
+                    const win = window.open('', '_blank', 'width=420,height=560');
+
+                    if (! win) {
+                        window.alert('Popup diblokir browser. Izinkan popup untuk mencetak QR Code.');
+
+                        return;
+                    }
+
+                    win.document.write(`
+                        <!DOCTYPE html>
+                        <html lang="id">
+                            <head>
+                                <meta charset="utf-8">
+                                <title>QR ${this.escapeHtml(this.qrCode)}</title>
+                                <style>
+                                    body { font-family: sans-serif; text-align: center; padding: 24px; color: #0f172a; }
+                                    h2 { margin: 0 0 4px; font-size: 18px; }
+                                    p { margin: 0 0 4px; color: #475569; font-size: 13px; }
+                                    img { width: 220px; height: 220px; margin: 16px auto; display: block; }
+                                    .hint { margin-top: 10px; font-size: 11px; color: #64748b; }
+                                </style>
+                            </head>
+                            <body>
+                                <h2>${this.escapeHtml(this.qrCode)}</h2>
+                                <p>${this.escapeHtml(this.qrName)}</p>
+                                <p>${this.escapeHtml(this.qrMeta)}</p>
+                                <img src="${this.qrImageData}" alt="QR ${this.escapeHtml(this.qrCode)}">
+                                <p class="hint">Pindai untuk identifikasi aset SmartLab</p>
+                            </body>
+                        </html>
+                    `);
+                    win.document.close();
+                    win.focus();
+
+                    // beri jeda agar gambar selesai dimuat sebelum dialog cetak dibuka
+                    setTimeout(() => {
+                        win.focus();
+                        win.print();
+                    }, 300);
+                },
+
+                escapeHtml(value) {
+                    return String(value === null || value === undefined ? '' : value)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                }
+            };
+        }
+    </script>
+@endpush

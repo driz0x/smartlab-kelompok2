@@ -1,0 +1,231 @@
+@extends('layouts.admin')
+
+@section('title', 'Pemeliharaan')
+@section('header', 'Pemeliharaan')
+@section('subheader', 'Tindak lanjuti laporan kerusakan perangkat laboratorium')
+
+@section('content')
+@php
+    $prioritas = [
+        'Hardware'  => ['label' => 'Prioritas Tinggi', 'class' => 'bg-[#fef2f2] text-[#b91c1c]'],
+        'Jaringan'  => ['label' => 'Prioritas Sedang', 'class' => 'bg-[#fffbeb] text-[#b45309]'],
+        'Software'  => ['label' => 'Prioritas Rendah', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+    ];
+
+    $statusChip = [
+        'menunggu' => ['label' => 'Baru', 'class' => 'bg-[#fffbeb] text-[#b45309]'],
+        'diproses' => ['label' => 'Diproses', 'class' => 'bg-[#eff6ff] text-[#1e40af]'],
+        'selesai'  => ['label' => 'Selesai', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+    ];
+
+    $filterChips = [
+        'menunggu' => 'Baru',
+        'diproses' => 'Diproses',
+        'selesai'  => 'Selesai',
+        'semua'    => 'Semua',
+    ];
+@endphp
+
+<div x-data="{
+    actionModal: false,
+    submitting: false,
+    actionType: 'proses',
+    actionUrl: '',
+    actionTitle: '',
+    actionCode: '',
+    actionName: '',
+    openAction(item) {
+        this.actionType = item.type;
+        this.actionUrl = '{{ url('/admin/laporans') }}/' + item.id + '/' + item.type;
+        this.actionTitle = item.type === 'selesai' ? 'Selesaikan Laporan' : 'Proses Laporan';
+        this.actionCode = item.kode;
+        this.actionName = item.nama;
+        this.actionModal = true;
+    }
+}" @keydown.escape.window="actionModal = false">
+
+    <!-- Filter Status -->
+    <section class="scrollbar-slim flex gap-2 overflow-x-auto pb-1">
+        @foreach ($filterChips as $key => $label)
+            @php
+                $jumlah = $counts[$key] ?? 0;
+                $aktif = $status === $key;
+            @endphp
+            <a href="{{ route('admin.laporans.index', array_filter(['status' => $key, 'search' => request('search')])) }}"
+               class="shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition
+               {{ $aktif ? 'bg-[#1e40af] text-white shadow-[0_4px_12px_rgba(30,64,175,0.28)]' : 'bg-[#f1f5f9] text-[#64748b] hover:bg-slate-200' }}">
+                {{ $label }} ({{ $jumlah }})
+            </a>
+        @endforeach
+    </section>
+
+    <!-- Pencarian -->
+    <section class="mt-3 rounded-[16px] border border-[#e2e8f0] bg-white p-3 shadow-[0px_2px_8px_0px_#0f17290f] lg:mt-4">
+        <form method="GET" action="{{ route('admin.laporans.index') }}" class="flex items-center gap-2">
+            <input type="hidden" name="status" value="{{ $status }}">
+
+            <div class="flex flex-1 items-center gap-2 rounded-[12px] border border-[#e2e8f0] bg-white px-3 py-2.5">
+                <svg class="h-[18px] w-[18px] shrink-0 text-[#94a3b8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5"></path>
+                </svg>
+                <input type="search" name="search" value="{{ request('search') }}"
+                       placeholder="Cari laporan, pelapor, atau kode aset"
+                       class="w-full border-0 bg-transparent p-0 text-[12px] text-[#0f172a] placeholder:text-[#94a3b8] focus:ring-0">
+            </div>
+
+            <button type="submit" class="rounded-[12px] bg-[#1e40af] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1d4ed8]">
+                Cari
+            </button>
+        </form>
+    </section>
+
+    <!-- Daftar Laporan -->
+    <section class="mt-3 grid gap-3 lg:mt-4 xl:grid-cols-2">
+        @forelse ($laporans as $laporan)
+            @php
+                $chip = $statusChip[$laporan->status] ?? ['label' => ucfirst($laporan->status), 'class' => 'bg-slate-100 text-slate-600'];
+                $prio = $prioritas[$laporan->kategori_masalah] ?? ['label' => $laporan->kategori_masalah, 'class' => 'bg-[#f1f5f9] text-[#475569]'];
+                $pc = $laporan->pc;
+                $meja = $pc?->nomor_meja ? ' • Meja '.$pc->nomor_meja : '';
+                $actionProses = ['id' => $laporan->id, 'type' => 'proses', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah];
+                $actionSelesai = ['id' => $laporan->id, 'type' => 'selesai', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah];
+            @endphp
+
+            <article class="flex flex-col gap-[10px] rounded-[16px] border border-[#e2e8f0] bg-white p-[14px] shadow-[0px_2px_8px_0px_#0f17290f]">
+                <!-- Atas -->
+                <div class="flex items-center justify-between gap-3">
+                    <span class="rounded-full px-[10px] py-1 text-[10px] font-semibold {{ $prio['class'] }}">
+                        {{ $prio['label'] }}
+                    </span>
+                    <span class="text-[12px] font-bold text-[#64748b]">{{ $pc->kode_pc ?? 'ASET' }}</span>
+                </div>
+
+                <!-- Info -->
+                <div>
+                    <div class="flex items-start justify-between gap-2">
+                        <h3 class="text-[14px] font-semibold leading-snug text-[#0f172a]">{{ $laporan->kategori_masalah }}</h3>
+                        <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $chip['class'] }}">
+                            {{ $chip['label'] }}
+                        </span>
+                    </div>
+                    <p class="mt-1 text-[11px] text-[#64748b]">
+                        {{ $laporan->user->name ?? 'Pelapor dihapus' }}
+                        &bull; {{ $laporan->created_at->translatedFormat('d M Y') }}
+                        &bull; {{ $pc->lokasi ?? '-' }}{{ $meja }}
+                    </p>
+                    <p class="mt-2 rounded-[10px] bg-[#f8fafc] px-3 py-2 text-[11px] leading-relaxed text-[#475569]">
+                        {{ $laporan->deskripsi }}
+                    </p>
+                </div>
+
+                @if ($laporan->catatan_laboran)
+                    <div class="rounded-[12px] border border-[#bfdbfe] bg-[#eff6ff] px-[10px] py-2">
+                        <p class="text-[11px] font-semibold text-[#1e40af]">Catatan laboran</p>
+                        <p class="mt-0.5 text-[11px] leading-relaxed text-[#1e3a8a]">{{ $laporan->catatan_laboran }}</p>
+                        @if ($laporan->handler)
+                            <p class="mt-1 text-[10px] text-[#60a5fa]">Ditangani {{ $laporan->handler->name }}</p>
+                        @endif
+                    </div>
+                @endif
+
+                <!-- Tindakan -->
+                @if ($laporan->status === 'menunggu')
+                    <div class="mt-auto flex gap-2">
+                        <a href="{{ route('admin.pcs.index', ['search' => $pc->kode_pc ?? '']) }}"
+                           class="inline-flex flex-1 items-center justify-center rounded-[12px] bg-[#f1f5f9] px-3 py-[11px] text-[13px] font-semibold text-[#0f172a] transition hover:bg-slate-200">
+                            Lihat Aset
+                        </a>
+                        <button type="button"
+                                @click='openAction(@json($actionProses))'
+                                class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-[#1e40af] px-3 py-[11px] text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8]">
+                            <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16" class="brightness-0 invert">
+                            Proses
+                        </button>
+                    </div>
+                @elseif ($laporan->status === 'diproses')
+                    <div class="mt-auto flex gap-2">
+                        <a href="{{ route('admin.pcs.index', ['search' => $pc->kode_pc ?? '']) }}"
+                           class="inline-flex flex-1 items-center justify-center rounded-[12px] bg-[#f1f5f9] px-3 py-[11px] text-[13px] font-semibold text-[#0f172a] transition hover:bg-slate-200">
+                            Lihat Aset
+                        </a>
+                        <button type="button"
+                                @click='openAction(@json($actionSelesai))'
+                                class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-[#047857] px-3 py-[11px] text-[13px] font-semibold text-white transition hover:bg-emerald-700">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"></path>
+                            </svg>
+                            Selesaikan
+                        </button>
+                    </div>
+                @else
+                    <p class="mt-auto rounded-[10px] bg-[#ecfdf5] px-3 py-2 text-[11px] font-semibold text-[#047857]">
+                        Laporan selesai — aset telah dikembalikan ke status tersedia.
+                    </p>
+                @endif
+            </article>
+        @empty
+            <div class="xl:col-span-2 rounded-[16px] border border-dashed border-[#e2e8f0] bg-white p-10 text-center">
+                <p class="text-sm font-semibold text-[#475569]">Tidak ada laporan pada filter ini</p>
+                <p class="mt-1 text-xs text-[#94a3b8]">Laporan kerusakan dari mahasiswa akan tampil di sini secara real-time.</p>
+            </div>
+        @endforelse
+    </section>
+
+    <!-- Modal Proses / Selesaikan -->
+    <div x-show="actionModal" x-cloak style="display: none;"
+         class="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f172a]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div @click.away="actionModal = false"
+             class="w-full rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-[#0f172a]" x-text="actionTitle"></h3>
+                    <p class="mt-0.5 text-xs text-[#64748b]">
+                        <span x-text="actionCode"></span> &bull; <span x-text="actionName"></span>
+                    </p>
+                </div>
+                <button type="button" @click="actionModal = false"
+                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition hover:bg-slate-200"
+                        aria-label="Tutup">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <form :action="actionUrl" method="POST" @submit="submitting = true" class="space-y-4">
+                @csrf
+                <div>
+                    <label class="mb-1 block text-xs font-semibold text-[#475569]">
+                        Catatan Laboran
+                        <span class="text-red-500" x-show="actionType === 'selesai'">*</span>
+                    </label>
+                    <textarea name="catatan_laboran" rows="3" maxlength="1000"
+                              :required="actionType === 'selesai'"
+                              placeholder="Tuliskan tindakan yang dilakukan, komponen yang diganti, atau hasil pemeriksaan."
+                              class="w-full rounded-xl border-[#e2e8f0] text-sm focus:border-[#1e40af] focus:ring-[#1e40af]"></textarea>
+                    <p class="mt-1 text-[10px] text-[#94a3b8]">
+                        <span x-show="actionType === 'selesai'">Catatan wajib diisi saat menyelesaikan laporan dan akan dikirim ke pelapor.</span>
+                        <span x-show="actionType !== 'selesai'">Catatan bersifat opsional saat laporan mulai diproses.</span>
+                    </p>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="actionModal = false"
+                            class="rounded-xl bg-[#f1f5f9] px-4 py-2.5 text-sm font-semibold text-[#475569] transition hover:bg-slate-200">
+                        Batal
+                    </button>
+                    <button type="submit" :disabled="submitting"
+                            class="inline-flex items-center gap-2 rounded-xl bg-[#1e40af] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-75">
+                        <svg x-show="submitting" class="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span x-text="submitting ? 'Menyimpan...' : 'Simpan Catatan'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endsection

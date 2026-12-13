@@ -1,169 +1,283 @@
 @extends('layouts.admin')
 
-@section('title', 'Dashboard Laboran')
-@section('header', 'Ringkasan Statistik & Aset PC')
+@section('title', 'Beranda Laboran')
+@section('header', 'Beranda')
+@section('subheader', 'Ringkasan operasional laboratorium komputer')
 
 @section('content')
-<div x-data="{ openModal: false, submitting: false }" x-cloak>
+@php
+    $totalAset = max($stats['total'], 1);
+    $persen = fn ($jumlah) => (int) round(($jumlah / $totalAset) * 100);
+
+    $inisial = function ($nama) {
+        return \Illuminate\Support\Str::upper(
+            \Illuminate\Support\Str::substr(
+                collect(explode(' ', trim((string) $nama)))
+                    ->filter()
+                    ->take(2)
+                    ->map(fn ($kata) => \Illuminate\Support\Str::substr($kata, 0, 1))
+                    ->implode(''),
+                0,
+                2
+            )
+        );
+    };
+
+    $statusChip = [
+        'menunggu'   => ['label' => 'Menunggu', 'class' => 'bg-[#fffbeb] text-[#b45309]'],
+        'disetujui'  => ['label' => 'Disetujui', 'class' => 'bg-[#eff6ff] text-[#1e40af]'],
+        'ditolak'    => ['label' => 'Ditolak', 'class' => 'bg-[#fef2f2] text-[#b91c1c]'],
+        'aktif'      => ['label' => 'Aktif', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+        'selesai'    => ['label' => 'Selesai', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+        'dibatalkan' => ['label' => 'Dibatalkan', 'class' => 'bg-slate-100 text-slate-600'],
+    ];
+@endphp
+
+<div class="space-y-3 lg:space-y-4">
+
+    <!-- Kartu Sapaan -->
+    <section class="relative overflow-hidden rounded-[20px] bg-gradient-to-r from-[#0f2e6b] to-[#1e40af] p-[18px] text-white shadow-[0px_10px_28px_rgba(15,46,107,0.22)] sm:p-6">
+        <div class="pointer-events-none absolute -right-10 -top-14 h-44 w-44 rounded-full bg-white/10 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-16 right-16 h-36 w-36 rounded-full bg-[#60a5fa]/20 blur-2xl"></div>
+
+        <div class="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <p class="text-[10px] font-bold uppercase tracking-[0.8px] text-[#bfdbfe]">Panel Laboran</p>
+                <h2 class="mt-1.5 text-xl font-extrabold leading-tight sm:text-2xl">Halo, {{ Auth::user()->name }}</h2>
+                <p class="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#dbeafe] sm:text-sm">
+                    @if ($stats['menunggu'] > 0 || $stats['laporan'] > 0)
+                        Ada <span class="font-bold text-white">{{ $stats['menunggu'] }}</span> pengajuan peminjaman menunggu persetujuan dan
+                        <span class="font-bold text-white">{{ $stats['laporan'] }}</span> laporan kerusakan yang perlu ditindaklanjuti.
+                    @else
+                        Tidak ada pengajuan atau laporan yang menunggu. Seluruh operasional laboratorium sudah tertangani.
+                    @endif
+                </p>
+            </div>
+
+            <div class="flex shrink-0 gap-2">
+                <a href="{{ route('admin.peminjamans.index') }}"
+                   class="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 text-xs font-bold text-[#1e40af] shadow-[0_6px_16px_rgba(15,23,42,0.18)] transition hover:bg-[#eff6ff]">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 12.5l2.3 2.3 4.7-5.1"></path>
+                    </svg>
+                    Tinjau Persetujuan
+                </a>
+            </div>
+        </div>
+    </section>
 
     <!-- 4 Kartu Ringkasan Statistik -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <!-- Total Aset -->
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-semibold text-slate-500 uppercase">Total Aset PC</p>
-            <p class="text-3xl font-bold text-[#1E293B] mt-2">{{ $stats['total'] }}</p>
-            <p class="text-xs text-slate-400 mt-1">Seluruh unit terdaftar</p>
-        </div>
-
-        <!-- Tersedia -->
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-semibold text-emerald-600 uppercase">Tersedia</p>
-            <p class="text-3xl font-bold text-emerald-600 mt-2">{{ $stats['tersedia'] }}</p>
-            <p class="text-xs text-slate-400 mt-1">Siap digunakan praktikum</p>
-        </div>
+        <a href="{{ route('admin.pcs.index') }}"
+           class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
+            <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#eff6ff]">
+                <img src="{{ asset('images/icons/package.svg') }}" alt="" width="18" height="18">
+            </div>
+            <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['total'] }}</p>
+            <p class="mt-1 text-xs font-medium text-[#64748b]">Total Aset</p>
+        </a>
 
         <!-- Sedang Dipinjam -->
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-semibold text-amber-600 uppercase">Sedang Dipinjam</p>
-            <p class="text-3xl font-bold text-amber-600 mt-2">{{ $stats['dipinjam'] }}</p>
-            <p class="text-xs text-slate-400 mt-1">Aktif digunakan mahasiswa</p>
-        </div>
-
-        <!-- Perlu Maintenance -->
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-semibold text-red-600 uppercase">Perlu Maintenance</p>
-            <p class="text-3xl font-bold text-red-600 mt-2">{{ $stats['maintenance'] }}</p>
-            <p class="text-xs text-slate-400 mt-1">Dalam perbaikan / kendala</p>
-        </div>
-    </div>
-
-    <!-- Header Tabel + Tombol Tambah PC -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-                <h2 class="text-base font-bold text-[#1E293B]">Daftar Perangkat Laboratorium</h2>
-                <p class="text-xs text-slate-500">Kelola ketersediaan dan status kondisi PC secara real-time.</p>
+        <a href="{{ route('admin.pcs.index', ['status' => 'dipinjam']) }}"
+           class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
+            <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#ecfdf5]">
+                <img src="{{ asset('images/icons/monitor.svg') }}" alt="" width="18" height="18">
             </div>
-            <button @click="openModal = true"
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#2552D0] hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition">
-                <span>+ Tambah Aset PC</span>
-            </button>
-        </div>
+            <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['dipinjam'] }}</p>
+            <p class="mt-1 text-xs font-medium text-[#64748b]">Sedang Dipinjam</p>
+        </a>
 
-        <!-- Tabel Data PC -->
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-                <thead>
-                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
-                        <th class="py-3.5 px-5">Kode PC</th>
-                        <th class="py-3.5 px-5">Nama Perangkat</th>
-                        <th class="py-3.5 px-5">Spesifikasi</th>
-                        <th class="py-3.5 px-5">Lokasi</th>
-                        <th class="py-3.5 px-5">Status</th>
-                        <th class="py-3.5 px-5 text-right">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 text-sm">
-                    @forelse ($pcs as $pc)
-                        <tr class="hover:bg-slate-50/70">
-                            <td class="py-3.5 px-5 font-semibold text-[#2552D0]">{{ $pc->kode_pc }}</td>
-                            <td class="py-3.5 px-5 font-medium text-[#1E293B]">{{ $pc->nama_perangkat }}</td>
-                            <td class="py-3.5 px-5 text-slate-500 max-w-xs truncate">{{ $pc->spesifikasi ?? '-' }}</td>
-                            <td class="py-3.5 px-5 text-slate-600">{{ $pc->lokasi }}</td>
-                            <td class="py-3.5 px-5">
-                                <!-- Ubah Status Langsung -->
-                                <form action="{{ route('admin.pcs.updateStatus', $pc) }}" method="POST">
-                                    @csrf
-                                    @method('PATCH')
-                                    <select name="status" onchange="this.form.submit()"
-                                        class="text-xs font-semibold rounded-full px-3 py-1 border-0 cursor-pointer focus:ring-2 focus:ring-[#2552D0]
-                                        {{ $pc->status === 'tersedia' ? 'bg-emerald-100 text-emerald-700' : '' }}
-                                        {{ $pc->status === 'dipinjam' ? 'bg-amber-100 text-amber-700' : '' }}
-                                        {{ $pc->status === 'maintenance' ? 'bg-red-100 text-red-700' : '' }}">
-                                        <option value="tersedia" {{ $pc->status === 'tersedia' ? 'selected' : '' }}>Tersedia</option>
-                                        <option value="dipinjam" {{ $pc->status === 'dipinjam' ? 'selected' : '' }}>Dipinjam</option>
-                                        <option value="maintenance" {{ $pc->status === 'maintenance' ? 'selected' : '' }}>Maintenance</option>
-                                    </select>
-                                </form>
-                            </td>
-                            <td class="py-3.5 px-5 text-right">
-                                <form action="{{ route('admin.pcs.destroy', $pc) }}" method="POST" onsubmit="return confirm('Hapus perangkat {{ $pc->kode_pc }}?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="text-xs font-semibold text-red-600 hover:text-red-800">
-                                        Hapus
-                                    </button>
-                                </form>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="py-8 text-center text-slate-400">Belum ada data perangkat PC.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
+        <!-- Menunggu Persetujuan -->
+        <a href="{{ route('admin.peminjamans.index') }}"
+           class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
+            <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#fffbeb]">
+                <img src="{{ asset('images/icons/clock.svg') }}" alt="" width="18" height="18">
+            </div>
+            <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['menunggu'] }}</p>
+            <p class="mt-1 text-xs font-medium leading-snug text-[#64748b]">Menunggu Persetujuan</p>
+        </a>
 
-    <!-- Modal Tambah Aset PC -->
-    <div x-show="openModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-        <div @click.away="openModal = false" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-[#1E293B]">Tambah Perangkat PC Baru</h3>
-                <button @click="openModal = false" class="text-slate-400 hover:text-slate-600">&times;</button>
+        <!-- Laporan Kerusakan -->
+        <a href="{{ route('admin.laporans.index') }}"
+           class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
+            <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#fef2f2]">
+                <img src="{{ asset('images/icons/alert.svg') }}" alt="" width="18" height="18">
+            </div>
+            <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['laporan'] }}</p>
+            <p class="mt-1 text-xs font-medium text-[#64748b]">Laporan Kerusakan</p>
+        </a>
+    </section>
+
+    <!-- Ketersediaan Aset & Pengajuan Terbaru -->
+    <section class="grid gap-3 lg:grid-cols-5 lg:gap-4">
+
+        <!-- Ketersediaan Aset -->
+        <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-5 shadow-[0px_2px_8px_0px_#0f17290f] lg:col-span-2">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-sm font-bold text-[#0f172a]">Ketersediaan Aset</h2>
+                <span class="rounded-full bg-[#eff6ff] px-2.5 py-1 text-[10px] font-bold text-[#1e40af]">
+                    {{ $stats['total'] }} Unit
+                </span>
             </div>
 
-            <form action="{{ route('admin.pcs.store') }}" method="POST" @submit="submitting = true" class="space-y-4">
-                @csrf
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kode PC</label>
-                    <input type="text" name="kode_pc" placeholder="Contoh: PC-LAB1-04" required
-                           class="w-full rounded-lg border-slate-300 text-sm focus:border-[#2552D0] focus:ring-[#2552D0]">
-                </div>
+            <div class="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div class="h-full bg-[#059669] transition-all duration-500" style="width: {{ $persen($stats['tersedia']) }}%"></div>
+                <div class="h-full bg-[#d97706] transition-all duration-500" style="width: {{ $persen($stats['dipinjam']) }}%"></div>
+                <div class="h-full bg-[#dc2626] transition-all duration-500" style="width: {{ $persen($stats['maintenance']) }}%"></div>
+            </div>
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Perangkat</label>
-                    <input type="text" name="nama_perangkat" placeholder="Contoh: Workstation RPL 04" required
-                           class="w-full rounded-lg border-slate-300 text-sm focus:border-[#2552D0] focus:ring-[#2552D0]">
-                </div>
+            <dl class="mt-4 space-y-2.5">
+                @foreach ([
+                    ['label' => 'Tersedia', 'jumlah' => $stats['tersedia'], 'dot' => 'bg-[#059669]'],
+                    ['label' => 'Dipinjam', 'jumlah' => $stats['dipinjam'], 'dot' => 'bg-[#d97706]'],
+                    ['label' => 'Maintenance', 'jumlah' => $stats['maintenance'], 'dot' => 'bg-[#dc2626]'],
+                ] as $item)
+                    <div class="flex items-center justify-between gap-3">
+                        <dt class="flex items-center gap-2 text-xs font-medium text-[#475569]">
+                            <span class="h-2 w-2 rounded-full {{ $item['dot'] }}"></span>
+                            {{ $item['label'] }}
+                        </dt>
+                        <dd class="text-xs font-bold text-[#0f172a]">
+                            {{ $item['jumlah'] }}
+                            <span class="ml-1 font-medium text-[#94a3b8]">{{ $persen($item['jumlah']) }}%</span>
+                        </dd>
+                    </div>
+                @endforeach
+            </dl>
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Lokasi Ruangan</label>
-                    <input type="text" name="lokasi" value="Lab Komputer 1" required
-                           class="w-full rounded-lg border-slate-300 text-sm focus:border-[#2552D0] focus:ring-[#2552D0]">
+            <div class="mt-4 space-y-2 border-t border-[#e2e8f0] pt-4">
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-[#64748b]">Peminjaman aktif hari ini</span>
+                    <span class="font-bold text-[#0f172a]">{{ $peminjamanAktifHariIni }}</span>
                 </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Spesifikasi</label>
-                    <textarea name="spesifikasi" rows="2" placeholder="Contoh: Intel Core i7, RAM 16GB, SSD 512GB"
-                              class="w-full rounded-lg border-slate-300 text-sm focus:border-[#2552D0] focus:ring-[#2552D0]"></textarea>
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-medium text-[#64748b]">Pengguna terdaftar</span>
+                    <span class="font-bold text-[#0f172a]">{{ $totalPengguna }}</span>
                 </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Status Awal</label>
-                    <select name="status" class="w-full rounded-lg border-slate-300 text-sm focus:border-[#2552D0] focus:ring-[#2552D0]">
-                        <option value="tersedia">Tersedia</option>
-                        <option value="maintenance">Maintenance</option>
-                    </select>
-                </div>
-
-                <div class="pt-2 flex justify-end gap-2">
-                    <button type="button" @click="openModal = false"
-                            class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg">
-                        Batal
-                    </button>
-                    <button type="submit" :disabled="submitting"
-                            class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#2552D0] hover:bg-blue-700 disabled:opacity-75 rounded-lg">
-                        <svg x-show="submitting" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                        </svg>
-                        <span x-text="submitting ? 'Menyimpan...' : 'Simpan Perangkat'"></span>
-                    </button>
-                </div>
-            </form>
+            </div>
         </div>
-    </div>
+
+        <!-- Pengajuan Terbaru -->
+        <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-5 shadow-[0px_2px_8px_0px_#0f17290f] lg:col-span-3">
+            <div class="mb-3 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0f172a]">Pengajuan Terbaru</h2>
+                    <p class="mt-0.5 text-[11px] text-[#64748b]">Aktivitas peminjaman terakhir dari mahasiswa.</p>
+                </div>
+                <a href="{{ route('admin.peminjamans.index') }}" class="text-xs font-semibold text-[#1e40af] hover:underline">Lihat semua</a>
+            </div>
+
+            <ul class="space-y-2.5">
+                @forelse ($pengajuanTerbaru as $pengajuan)
+                    @php
+                        $chip = $statusChip[$pengajuan->status] ?? ['label' => ucfirst($pengajuan->status), 'class' => 'bg-slate-100 text-slate-600'];
+                    @endphp
+                    <li>
+                        <a href="{{ route('admin.peminjamans.index', ['status' => $pengajuan->status, 'search' => $pengajuan->kode_booking]) }}"
+                           class="flex items-center gap-3 rounded-[16px] border border-[#e2e8f0] bg-white p-3 transition hover:border-[#bfdbfe] hover:bg-[#f8fbff]">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eff6ff] text-[13px] font-bold text-[#1e40af]">
+                                {{ $inisial($pengajuan->user->name ?? '?') }}
+                            </span>
+
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-[13px] font-semibold text-[#0f172a]">
+                                    {{ $pengajuan->user->name ?? 'Pengguna dihapus' }}
+                                </p>
+                                <p class="truncate text-[11px] text-[#64748b]">
+                                    {{ $pengajuan->pc->nama_perangkat ?? 'Aset tidak tersedia' }}
+                                    &bull;
+                                    {{ \Illuminate\Support\Carbon::parse($pengajuan->jam_mulai)->format('H:i') }}–{{ \Illuminate\Support\Carbon::parse($pengajuan->jam_selesai)->format('H:i') }}
+                                </p>
+                            </div>
+
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $chip['class'] }}">
+                                {{ $chip['label'] }}
+                            </span>
+                        </a>
+                    </li>
+                @empty
+                    <li class="rounded-[16px] border border-dashed border-[#e2e8f0] p-6 text-center text-xs text-[#94a3b8]">
+                        Belum ada pengajuan peminjaman.
+                    </li>
+                @endforelse
+            </ul>
+        </div>
+    </section>
+
+    <!-- Laporan Terbaru & Aktivitas -->
+    <section class="grid gap-3 lg:grid-cols-2 lg:gap-4">
+
+        <!-- Laporan Kerusakan Terbaru -->
+        <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-5 shadow-[0px_2px_8px_0px_#0f17290f]">
+            <div class="mb-3 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0f172a]">Laporan Kerusakan Terbaru</h2>
+                    <p class="mt-0.5 text-[11px] text-[#64748b]">Tiket pemeliharaan yang masuk dari mahasiswa.</p>
+                </div>
+                <a href="{{ route('admin.laporans.index') }}" class="text-xs font-semibold text-[#1e40af] hover:underline">Lihat semua</a>
+            </div>
+
+            <ul class="space-y-2.5">
+                @forelse ($laporanTerbaru as $laporan)
+                    @php
+                        $laporanChip = [
+                            'menunggu' => ['label' => 'Baru', 'class' => 'bg-[#fffbeb] text-[#b45309]'],
+                            'diproses' => ['label' => 'Diproses', 'class' => 'bg-[#eff6ff] text-[#1e40af]'],
+                            'selesai'  => ['label' => 'Selesai', 'class' => 'bg-[#ecfdf5] text-[#047857]'],
+                        ][$laporan->status] ?? ['label' => ucfirst($laporan->status), 'class' => 'bg-slate-100 text-slate-600'];
+                    @endphp
+                    <li>
+                        <a href="{{ route('admin.laporans.index', ['status' => $laporan->status]) }}"
+                           class="flex items-start gap-3 rounded-[14px] border border-[#e2e8f0] p-3 transition hover:border-[#fecaca] hover:bg-[#fffafa]">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#fef2f2]">
+                                <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16">
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-[13px] font-semibold text-[#0f172a]">{{ $laporan->kategori_masalah }}</p>
+                                <p class="truncate text-[11px] text-[#64748b]">
+                                    {{ $laporan->pc->kode_pc ?? '-' }} &bull; {{ $laporan->user->name ?? 'Pelapor dihapus' }} &bull;
+                                    {{ $laporan->created_at->translatedFormat('d M Y') }}
+                                </p>
+                            </div>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $laporanChip['class'] }}">
+                                {{ $laporanChip['label'] }}
+                            </span>
+                        </a>
+                    </li>
+                @empty
+                    <li class="rounded-[16px] border border-dashed border-[#e2e8f0] p-6 text-center text-xs text-[#94a3b8]">
+                        Belum ada laporan kerusakan.
+                    </li>
+                @endforelse
+            </ul>
+        </div>
+
+        <!-- Aktivitas Terbaru -->
+        <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-5 shadow-[0px_2px_8px_0px_#0f17290f]">
+            <div class="mb-3">
+                <h2 class="text-sm font-bold text-[#0f172a]">Aktivitas Terbaru</h2>
+                <p class="mt-0.5 text-[11px] text-[#64748b]">Jejak audit tindakan laboran dan pengguna.</p>
+            </div>
+
+            <ol class="relative space-y-3.5 border-l border-[#e2e8f0] pl-4">
+                @forelse ($aktivitasTerbaru as $log)
+                    <li class="relative">
+                        <span class="absolute -left-[22px] top-1 flex h-2.5 w-2.5 rounded-full border-2 border-white bg-[#1e40af]"></span>
+                        <p class="text-[12px] font-semibold text-[#0f172a]">
+                            {{ \Illuminate\Support\Str::headline($log->aksi) }}
+                        </p>
+                        <p class="mt-0.5 text-[11px] leading-relaxed text-[#64748b]">{{ $log->keterangan }}</p>
+                        <p class="mt-1 text-[10px] font-medium text-[#94a3b8]">
+                            {{ $log->user->name ?? 'Sistem' }} &bull; {{ $log->created_at->diffForHumans() }}
+                        </p>
+                    </li>
+                @empty
+                    <li class="text-xs text-[#94a3b8]">Belum ada aktivitas tercatat.</li>
+                @endforelse
+            </ol>
+        </div>
+    </section>
 </div>
 @endsection
