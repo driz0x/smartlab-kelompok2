@@ -9,13 +9,25 @@ class Laporan extends Model
 {
     public const STATUSES = ['menunggu', 'diproses', 'selesai'];
 
+    public const KATEGORI_MASALAH = [
+        'Hardware',
+        'Software',
+        'Jaringan',
+        'Periferal',
+        'Lainnya',
+    ];
+
+    public const PRIORITAS = ['rendah', 'sedang', 'tinggi'];
+
     protected $table = 'laporans';
 
     protected $fillable = [
         'user_id',
         'pc_id',
         'kategori_masalah',
+        'prioritas',
         'deskripsi',
+        'foto_bukti',
         'catatan_laboran',
         'handled_by',
         'status',

@@ -120,7 +120,15 @@
 
                                 @if ($user->id !== Auth::id())
                                     <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="inline"
-                                          onsubmit="return confirm('Hapus akun {{ $user->name }} ({{ $user->nim_nip }})?');">
+                                          id="hapus-pengguna-{{ $user->id }}"
+                                          @submit.prevent="$dispatch('open-confirm', {
+                                              title: 'Hapus Pengguna?',
+                                              message: @js('Akun '.$user->name.' ('.$user->nim_nip.') akan dihapus dari sistem. Tindakan ini tidak dapat dibatalkan.'),
+                                              confirmLabel: 'Ya, Hapus',
+                                              tone: 'danger',
+                                              icon: 'trash',
+                                              formId: 'hapus-pengguna-{{ $user->id }}'
+                                          })">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="text-xs font-semibold text-red-600 hover:underline">

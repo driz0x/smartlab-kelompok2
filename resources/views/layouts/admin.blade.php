@@ -103,7 +103,59 @@
     );
 @endphp
 
-<div x-data="{ sidebarOpen: false }" @keydown.escape.window="sidebarOpen = false" class="min-h-screen">
+<div x-data="{
+        sidebarOpen: false,
+
+        /* ------------------------------------------------------------------
+         * Modal konfirmasi global (pengganti window.confirm bawaan browser).
+         * Dipicu dari halaman mana pun lewat @submit.prevent + $dispatch
+         * event 'open-confirm', atau lewat helper window.smartlabConfirm().
+         * ------------------------------------------------------------------ */
+        confirmOpen: false,
+        confirmTone: 'danger',
+        confirmIcon: 'alert',
+        confirmTitle: '',
+        confirmMessage: '',
+        confirmLabel: 'Ya, Lanjutkan',
+        confirmFormId: '',
+
+        openConfirm(detail) {
+            const data = detail || {};
+
+            this.confirmTone = data.tone === 'primary' ? 'primary' : 'danger';
+            this.confirmIcon = data.icon || (this.confirmTone === 'primary' ? 'check' : 'alert');
+            this.confirmTitle = data.title || 'Konfirmasi Tindakan';
+            this.confirmMessage = data.message || '';
+            this.confirmLabel = data.confirmLabel || 'Ya, Lanjutkan';
+            this.confirmFormId = data.formId || '';
+            this.confirmOpen = true;
+
+            this.$nextTick(() => {
+                if (this.$refs.confirmCancel) {
+                    this.$refs.confirmCancel.focus();
+                }
+            });
+        },
+
+        closeConfirm() {
+            this.confirmOpen = false;
+        },
+
+        submitConfirm() {
+            const form = this.confirmFormId
+                ? document.getElementById(this.confirmFormId)
+                : null;
+
+            this.confirmOpen = false;
+
+            if (form) {
+                form.submit();
+            }
+        }
+     }"
+     @keydown.escape.window="sidebarOpen = false; closeConfirm()"
+     @open-confirm.window="openConfirm($event.detail)"
+     class="min-h-screen">
 
     <!-- Overlay Drawer (Mobile) -->
     <div x-show="sidebarOpen" x-cloak @click="sidebarOpen = false"
@@ -181,7 +233,15 @@
                 </div>
             </a>
 
-            <form method="POST" action="{{ route('logout') }}" onsubmit="return confirm('Yakin ingin keluar dari sistem SmartLab?');">
+            <form method="POST" action="{{ route('logout') }}" id="logout-form"
+                  @submit.prevent="$dispatch('open-confirm', {
+                      title: 'Keluar dari Sistem?',
+                      message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh perubahan data telah disimpan.',
+                      confirmLabel: 'Ya, Keluar',
+                      tone: 'danger',
+                      icon: 'logout',
+                      formId: 'logout-form'
+                  })">
                 @csrf
                 <button type="submit"
                         class="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500/15 px-3 py-2.5 text-sm font-semibold text-red-100 transition hover:bg-red-500/25 hover:text-white">
@@ -332,7 +392,93 @@
             </div>
         </nav>
     </div>
+
+    {{-- ==================================================================
+         Modal Konfirmasi Global (pengganti window.confirm / confirm bawaan)
+         Dipakai oleh seluruh halaman Laboran. Referensi desain: frame
+         Figma "Popup Keluar" (6157:4149) dan gaya modal admin/pcs/index.
+         ================================================================== --}}
+    <div x-show="confirmOpen"
+         x-cloak
+         style="display: none;"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="confirm-modal-title"
+         aria-describedby="confirm-modal-message">
+
+        <div @click.away="closeConfirm()"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl">
+
+            {{-- Lingkaran Ikon --}}
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
+                 :class="confirmTone === 'primary' ? 'bg-blue-50 text-[#1e40af]' : 'bg-red-50 text-red-600'">
+
+                {{-- Ikon Keluar --}}
+                <svg x-show="confirmIcon === 'logout'" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+
+                {{-- Ikon Hapus --}}
+                <svg x-show="confirmIcon === 'trash'" x-cloak class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13" />
+                </svg>
+
+                {{-- Ikon Setujui --}}
+                <svg x-show="confirmIcon === 'check'" x-cloak class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+
+                {{-- Ikon Peringatan (default) --}}
+                <svg x-show="confirmIcon === 'alert'" x-cloak class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+            </div>
+
+            <h2 id="confirm-modal-title" class="mt-4 text-lg font-bold text-slate-900" x-text="confirmTitle"></h2>
+            <p id="confirm-modal-message" class="mt-1.5 text-sm leading-relaxed text-slate-500" x-text="confirmMessage"></p>
+
+            <div class="mt-6 grid grid-cols-2 gap-2">
+                <button type="button"
+                        x-ref="confirmCancel"
+                        @click="closeConfirm()"
+                        class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300">
+                    Batal
+                </button>
+
+                <button type="button"
+                        @click="submitConfirm()"
+                        :class="confirmTone === 'primary' ? 'bg-[#1e40af] hover:bg-[#1d4ed8] focus:ring-blue-300' : 'bg-[#dc2626] hover:bg-red-700 focus:ring-red-300'"
+                        class="rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2">
+                    <span x-text="confirmLabel"></span>
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
+
+<script>
+    /**
+     * Helper global agar halaman yang tidak berada dalam scope Alpine
+     * tetap bisa memanggil modal konfirmasi:
+     *   window.smartlabConfirm({ title, message, confirmLabel, tone, icon, formId })
+     */
+    window.smartlabConfirm = function (options) {
+        window.dispatchEvent(new CustomEvent('open-confirm', { detail: options || {} }));
+    };
+</script>
 
 @stack('scripts')
 </body>

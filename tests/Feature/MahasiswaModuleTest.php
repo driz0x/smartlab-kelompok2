@@ -1,0 +1,609 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppNotification;
+use App\Models\Laporan;
+use App\Models\Pc;
+use App\Models\Peminjaman;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+
+class MahasiswaModuleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function mahasiswa(): User
+    {
+        return User::factory()->create([
+            'name' => 'Dimas Rizki',
+            'nim_nip' => '240160121023',
+            'role' => 'mahasiswa',
+        ]);
+    }
+
+    private function laboran(): User
+    {
+        return User::factory()->create([
+            'name' => 'Admin Laboran',
+            'nim_nip' => '123456789012',
+            'role' => 'laboran',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $override
+     */
+    private function pc(array $override = []): Pc
+    {
+        return Pc::create(array_merge([
+            'kode_pc' => 'PC-LAB1-01',
+            'nama_perangkat' => 'Workstation RPL 01',
+            'kategori' => 'PC & Komputer',
+            'spesifikasi' => 'Intel Core i7, RAM 16GB, SSD 512GB',
+            'lokasi' => 'Lab Komputer 1',
+            'nomor_meja' => '01',
+            'status' => 'tersedia',
+        ], $override));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payload(Pc $pc, array $override = []): array
+    {
+        return array_merge([
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDay()->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Pemrograman Web Lanjut',
+            'sop_setuju' => '1',
+        ], $override);
+    }
+
+    public function test_halaman_mahasiswa_dapat_diakses(): void
+    {
+        $user = $this->mahasiswa();
+        $pc = $this->pc();
+
+        $this->actingAs($user);
+
+        $this->get(route('home'))->assertOk();
+        $this->get(route('mahasiswa.katalog.index'))->assertOk();
+        $this->get(route('mahasiswa.katalog.show', $pc))->assertOk();
+        $this->get(route('mahasiswa.peminjaman.index'))->assertOk();
+        $this->get(route('mahasiswa.peminjaman.create'))->assertOk();
+        $this->get(route('mahasiswa.scan.index'))->assertOk();
+        $this->get(route('mahasiswa.laporan.index'))->assertOk();
+        $this->get(route('mahasiswa.notifications.index'))->assertOk();
+        $this->get(route('mahasiswa.profile'))->assertOk();
+    }
+
+    public function test_laboran_tidak_dapat_mengakses_modul_mahasiswa(): void
+    {
+        $this->actingAs($this->laboran())
+            ->get(route('home'))
+            ->assertForbidden();
+    }
+
+    public function test_pengajuan_peminjaman_memerlukan_persetujuan_sop(): void
+    {
+        $pc = $this->pc();
+
+        $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.peminjaman.store'), $this->payload($pc, ['sop_setuju' => null]))
+            ->assertSessionHasErrors('sop_setuju');
+
+        $this->assertDatabaseCount('peminjamans', 0);
+    }
+
+    public function test_pengajuan_peminjaman_tersimpan_menunggu_dengan_kode_booking(): void
+    {
+        $laboran = $this->laboran();
+        $pc = $this->pc();
+
+        $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.peminjaman.store'), $this->payload($pc))
+            ->assertRedirect(route('mahasiswa.peminjaman.index'));
+
+        $peminjaman = Peminjaman::firstOrFail();
+
+        $this->assertSame('menunggu', $peminjaman->status);
+        $this->assertNotNull($peminjaman->sop_disetujui_at);
+        $this->assertStringStartsWith('BKG-', $peminjaman->kode_booking);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $laboran->id,
+            'tipe' => 'peminjaman',
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'aksi' => 'ajukan_peminjaman',
+            'target_tipe' => Peminjaman::class,
+            'target_id' => $peminjaman->id,
+        ]);
+    }
+
+    public function test_jadwal_bentrok_ditolak(): void
+    {
+        $user = $this->mahasiswa();
+        $pc = $this->pc();
+
+        Peminjaman::create([
+            'kode_booking' => 'BKG-EXISTING-001',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDay()->toDateString(),
+            'jam_mulai' => '10:00',
+            'jam_selesai' => '12:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Jaringan',
+            'status' => 'menunggu',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.peminjaman.store'), $this->payload($pc))
+            ->assertSessionHasErrors('jam_mulai');
+
+        $this->assertSame(1, Peminjaman::count());
+    }
+
+    public function test_pengajuan_menunggu_dapat_dibatalkan(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc();
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261214-001',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDay()->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum',
+            'status' => 'menunggu',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.peminjaman.cancel', $peminjaman))
+            ->assertRedirect();
+
+        $this->assertSame('dibatalkan', $peminjaman->fresh()->status);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'aksi' => 'batalkan_peminjaman',
+            'target_id' => $peminjaman->id,
+        ]);
+    }
+
+    public function test_sesi_aktif_dapat_diselesaikan_dan_aset_kembali_tersedia(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261214-002',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.peminjaman.complete', $peminjaman))
+            ->assertRedirect();
+
+        $this->assertSame('selesai', $peminjaman->fresh()->status);
+        $this->assertSame('tersedia', $pc->fresh()->status);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'aksi' => 'selesaikan_peminjaman',
+            'target_id' => $peminjaman->id,
+        ]);
+    }
+
+    public function test_mahasiswa_tidak_dapat_membatalkan_peminjaman_milik_orang_lain(): void
+    {
+        $pemilik = $this->mahasiswa();
+        $lain = User::factory()->create(['role' => 'mahasiswa']);
+        $pc = $this->pc();
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261214-003',
+            'user_id' => $pemilik->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDay()->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum',
+            'status' => 'menunggu',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $this->actingAs($lain)
+            ->post(route('mahasiswa.peminjaman.cancel', $peminjaman))
+            ->assertForbidden();
+    }
+
+    public function test_laporan_kerusakan_tersimpan_dan_aset_masuk_pemeliharaan(): void
+    {
+        $laboran = $this->laboran();
+        $pc = $this->pc();
+
+        $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.laporan.store'), [
+                'pc_id' => $pc->id,
+                'kategori_masalah' => 'Hardware',
+                'prioritas' => 'tinggi',
+                'deskripsi' => 'Layar sering mati sendiri saat praktikum berlangsung.',
+            ])
+            ->assertRedirect(route('mahasiswa.laporan.index'));
+
+        $laporan = Laporan::firstOrFail();
+
+        $this->assertSame('menunggu', $laporan->status);
+        $this->assertSame('maintenance', $pc->fresh()->status);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $laboran->id,
+            'tipe' => 'pemeliharaan',
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'aksi' => 'kirim_laporan',
+            'target_id' => $laporan->id,
+        ]);
+    }
+
+    public function test_pencarian_scan_mengenali_payload_qr_laboran(): void
+    {
+        $pc = $this->pc(['kode_pc' => 'LAB-PC-004']);
+
+        $this->actingAs($this->mahasiswa())
+            ->getJson(route('mahasiswa.scan.lookup', [
+                'kode' => 'SmartLab | LAB-PC-004 | Komputer Lab 04 | Lab Komputer 2',
+            ]))
+            ->assertOk()
+            ->assertJson([
+                'ditemukan' => true,
+                'pc' => [
+                    'kode_pc' => 'LAB-PC-004',
+                    'nama_perangkat' => 'Workstation RPL 01',
+                ],
+            ]);
+
+        $this->assertSame('LAB-PC-004', $pc->kode_pc);
+    }
+
+    public function test_notifikasi_dapat_ditandai_dibaca(): void
+    {
+        $user = $this->mahasiswa();
+
+        $notification = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Peminjaman Disetujui',
+            'pesan' => 'Pengajuan Anda telah disetujui.',
+            'tipe' => 'persetujuan',
+            'read_at' => null,
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('mahasiswa.notifications.read', $notification))
+            ->assertRedirect();
+
+        $this->assertNotNull($notification->fresh()->read_at);
+
+        AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Laporan Selesai',
+            'pesan' => 'Laporan kerusakan telah ditangani.',
+            'tipe' => 'pemeliharaan',
+            'read_at' => null,
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('mahasiswa.notifications.readAll'))
+            ->assertRedirect();
+
+        $this->assertSame(0, AppNotification::where('user_id', $user->id)->whereNull('read_at')->count());
+    }
+
+    public function test_gambar_default_mengikuti_kategori_dan_lokasi_adaptif(): void
+    {
+        $pc = $this->pc();
+        $this->assertStringContainsString('images/assets/pc.svg', $pc->gambar_url);
+        $this->assertSame('Lab Komputer 1 • Meja 01', $pc->lokasi_label);
+
+        $laptop = $this->pc([
+            'kode_pc' => 'LAP-LAB1-01',
+            'nama_perangkat' => 'Laptop Asus VivoBook 14',
+            'kategori' => 'Laptop',
+            'nomor_meja' => null,
+        ]);
+        $this->assertStringContainsString('images/assets/laptop.svg', $laptop->gambar_url);
+        $this->assertSame('Lab Komputer 1', $laptop->lokasi_label);
+
+        $proyektor = $this->pc([
+            'kode_pc' => 'PRJ-RUANG-01',
+            'nama_perangkat' => 'Proyektor Epson',
+            'kategori' => 'Proyektor',
+            'nomor_meja' => null,
+        ]);
+        $this->assertStringContainsString('images/assets/proyektor.svg', $proyektor->gambar_url);
+
+        // Foto unggahan yang berkasnya tidak ada harus jatuh ke ilustrasi default kategori.
+        $laptop->update(['gambar' => 'uploads/assets/foto-tidak-ada.jpg']);
+        $this->assertStringContainsString('images/assets/laptop.svg', $laptop->fresh()->gambar_url);
+    }
+
+    public function test_halaman_detail_aset_menampilkan_foto_besar_dan_tombol_pengajuan(): void
+    {
+        $pc = $this->pc();
+
+        $this->actingAs($this->mahasiswa())
+            ->get(route('mahasiswa.katalog.show', $pc))
+            ->assertOk()
+            ->assertSee('Detail Perangkat', false)
+            ->assertSee('Aturan SOP Penggunaan Aset Lab')
+            ->assertSee('Jadwal Pemakaian Terdekat')
+            ->assertSee('Ajukan Peminjaman Perangkat Ini')
+            ->assertSee($pc->gambar_url, false);
+    }
+
+    public function test_katalog_menampilkan_gambar_aset_semua_kategori(): void
+    {
+        $this->pc();
+        $this->pc([
+            'kode_pc' => 'LAP-LAB1-01',
+            'nama_perangkat' => 'Laptop Asus VivoBook 14',
+            'kategori' => 'Laptop',
+            'nomor_meja' => null,
+        ]);
+        $this->pc([
+            'kode_pc' => 'PRN-LAB1-01',
+            'nama_perangkat' => 'Printer HP LaserJet',
+            'kategori' => 'Printer',
+            'nomor_meja' => null,
+        ]);
+
+        $this->actingAs($this->mahasiswa())
+            ->get(route('mahasiswa.katalog.index'))
+            ->assertOk()
+            ->assertSee('Katalog Aset Laboratorium')
+            ->assertSee('images/assets/pc.svg', false)
+            ->assertSee('images/assets/laptop.svg', false)
+            ->assertSee('images/assets/printer.svg', false)
+            ->assertSee('smartlabBukaPeminjaman', false)
+            ->assertSee('x-data="peminjamanForm(JSON.parse(', false)
+            ->assertSee('style="display: none;"', false)
+            ->assertDontSee('@js(', false);
+    }
+
+    public function test_pengajuan_dari_modal_berhasil_untuk_aset_lintas_kategori(): void
+    {
+        $laptop = $this->pc([
+            'kode_pc' => 'LAP-LAB1-01',
+            'nama_perangkat' => 'Laptop Asus VivoBook 14',
+            'kategori' => 'Laptop',
+            'nomor_meja' => null,
+        ]);
+
+        $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.peminjaman.store'), $this->payload($laptop, [
+                'asal_form' => 'modal',
+                'keperluan' => 'Peminjaman laptop untuk presentasi kegiatan akademik.',
+            ]))
+            ->assertRedirect(route('mahasiswa.peminjaman.index'))
+            ->assertSessionHasNoErrors();
+
+        $peminjaman = Peminjaman::firstOrFail();
+
+        $this->assertSame($laptop->id, $peminjaman->pc_id);
+        $this->assertSame('menunggu', $peminjaman->status);
+    }
+
+    public function test_error_validasi_modal_membuka_ulang_dengan_input_lama(): void
+    {
+        $pc = $this->pc();
+
+        $response = $this->from(route('mahasiswa.katalog.index'))
+            ->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.peminjaman.store'), $this->payload($pc, [
+                'asal_form' => 'modal',
+                'sop_setuju' => null,
+                'keperluan' => 'Peminjaman untuk praktikum jaringan.',
+            ]));
+
+        $response->assertRedirect(route('mahasiswa.katalog.index'));
+        $response->assertSessionHasErrors('sop_setuju');
+        $response->assertSessionHas('buka_modal_peminjaman', true);
+
+        $this->assertSame((string) $pc->id, (string) session('_old_input.pc_id'));
+        $this->assertSame('Peminjaman untuk praktikum jaringan.', session('_old_input.keperluan'));
+        $this->assertSame(0, Peminjaman::count());
+    }
+
+    public function test_pengajuan_modal_json_sukses_mengembalikan_ringkasan_201(): void
+    {
+        $pc = $this->pc();
+        $tanggal = now()->addDay();
+
+        $response = $this->actingAs($this->mahasiswa())
+            ->postJson(route('mahasiswa.peminjaman.store'), $this->payload($pc, [
+                'asal_form' => 'modal',
+                'tanggal_pinjam' => $tanggal->toDateString(),
+                'jam_mulai' => '09:00',
+                'jam_selesai' => '12:00',
+            ]));
+
+        $response->assertCreated()
+            ->assertJsonPath('data.nama_aset', 'Workstation RPL 01')
+            ->assertJsonPath('data.kode_aset', 'PC-LAB1-01')
+            ->assertJsonPath('data.status_label', 'Menunggu Persetujuan')
+            ->assertJsonPath('data.waktu_label', '09.00–12.00 WIB')
+            ->assertJsonPath('data.redirect_url', route('mahasiswa.peminjaman.index'))
+            ->assertJsonStructure([
+                'message',
+                'data' => [
+                    'id',
+                    'kode_booking',
+                    'nama_aset',
+                    'kode_aset',
+                    'status_label',
+                    'tanggal_label',
+                    'waktu_label',
+                    'redirect_url',
+                ],
+            ]);
+
+        $peminjaman = Peminjaman::firstOrFail();
+
+        $response->assertJsonPath('data.id', $peminjaman->id);
+        $response->assertJsonPath('data.kode_booking', $peminjaman->kode_booking);
+
+        $tanggalLabel = (string) $response->json('data.tanggal_label');
+
+        $this->assertStringStartsWith($tanggal->format('d').' ', $tanggalLabel);
+        $this->assertStringEndsWith($tanggal->format('Y'), $tanggalLabel);
+        $this->assertMatchesRegularExpression(
+            '/^\d{2} (Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des) \d{4}$/',
+            $tanggalLabel,
+        );
+
+        $this->assertSame('menunggu', $peminjaman->status);
+    }
+
+    public function test_pengajuan_modal_json_validasi_gagal_mengembalikan_422(): void
+    {
+        $pc = $this->pc();
+
+        $response = $this->actingAs($this->mahasiswa())
+            ->postJson(route('mahasiswa.peminjaman.store'), $this->payload($pc, [
+                'asal_form' => 'modal',
+                'sop_setuju' => null,
+                'dosen_pembimbing' => '',
+            ]));
+
+        $response->assertStatus(422)
+            ->assertJsonStructure([
+                'message',
+                'errors' => ['sop_setuju', 'dosen_pembimbing'],
+            ])
+            ->assertJsonValidationErrors(['sop_setuju', 'dosen_pembimbing']);
+
+        $this->assertSame(0, Peminjaman::count());
+    }
+
+    /**
+     * Berkas PNG 1×1 valid tanpa membutuhkan ekstensi GD.
+     */
+    private function fotoBuktiDummy(): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'smartlab-bukti-');
+
+        file_put_contents(
+            $path,
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+        );
+
+        return new UploadedFile($path, 'bukti-kerusakan.png', 'image/png', null, true);
+    }
+
+    public function test_laporan_json_sukses_dengan_foto_bukti_mengembalikan_201(): void
+    {
+        $this->laboran();
+        $pc = $this->pc();
+
+        File::ensureDirectoryExists(public_path('uploads/laporan'));
+
+        $response = $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.laporan.store'), [
+                'pc_id' => $pc->id,
+                'kategori_masalah' => 'Hardware',
+                'prioritas' => 'tinggi',
+                'deskripsi' => 'Layar sering mati sendiri saat praktikum berlangsung.',
+                'foto_bukti' => $this->fotoBuktiDummy(),
+            ], [
+                'Accept' => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.nama_aset', 'Workstation RPL 01')
+            ->assertJsonPath('data.kode_aset', 'PC-LAB1-01')
+            ->assertJsonPath('data.kategori_masalah', 'Hardware')
+            ->assertJsonPath('data.prioritas_label', 'Prioritas Tinggi')
+            ->assertJsonPath('data.status_label', 'Menunggu Penanganan')
+            ->assertJsonPath('data.redirect_url', route('mahasiswa.laporan.index'))
+            ->assertJsonStructure([
+                'message',
+                'data' => [
+                    'id',
+                    'nama_aset',
+                    'kode_aset',
+                    'kategori_masalah',
+                    'prioritas_label',
+                    'status_label',
+                    'tanggal_label',
+                    'redirect_url',
+                ],
+            ]);
+
+        $laporan = Laporan::firstOrFail();
+
+        $response->assertJsonPath('data.id', $laporan->id);
+
+        $this->assertSame('menunggu', $laporan->status);
+        $this->assertSame('maintenance', $pc->fresh()->status);
+        $this->assertNotNull($laporan->foto_bukti);
+        $this->assertFileExists(public_path($laporan->foto_bukti));
+
+        $this->assertMatchesRegularExpression(
+            '/^\d{2} (Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des) \d{4}$/',
+            (string) $response->json('data.tanggal_label'),
+        );
+
+        File::delete(public_path($laporan->foto_bukti));
+    }
+
+    public function test_laporan_json_validasi_gagal_mengembalikan_422(): void
+    {
+        $pc = $this->pc();
+
+        $response = $this->actingAs($this->mahasiswa())
+            ->post(route('mahasiswa.laporan.store'), [
+                'pc_id' => $pc->id,
+                'kategori_masalah' => 'Tidak Dikenal',
+                'deskripsi' => 'pendek',
+            ], [
+                'Accept' => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonStructure([
+                'message',
+                'errors' => ['kategori_masalah', 'deskripsi'],
+            ])
+            ->assertJsonValidationErrors(['kategori_masalah', 'deskripsi']);
+
+        $this->assertSame(0, Laporan::count());
+        $this->assertSame('tersedia', $pc->fresh()->status);
+    }
+}

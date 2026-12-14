@@ -112,8 +112,9 @@
                 @endphp
                 <article class="flex flex-col gap-3 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:border-[#bfdbfe] hover:shadow-[0px_8px_20px_0px_#0f172914]">
                     <div class="flex items-start gap-3">
-                        <div class="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[12px] bg-[#f1f5f9]">
-                            <img src="{{ asset('images/icons/monitor.svg') }}" alt="" width="24" height="24">
+                        <div class="h-[52px] w-[74px] shrink-0 overflow-hidden rounded-[12px] bg-[#f1f5f9]">
+                            <img src="{{ $pc->gambar_url }}" alt="Foto {{ $pc->nama_perangkat }}"
+                                 class="h-full w-full object-cover" loading="lazy">
                         </div>
 
                         <div class="min-w-0 flex-1">
@@ -159,6 +160,7 @@
                                 data-lokasi="{{ $pc->lokasi }}"
                                 data-nomor-meja="{{ $pc->nomor_meja }}"
                                 data-spesifikasi="{{ $pc->spesifikasi }}"
+                                data-gambar-url="{{ $pc->gambar_url }}"
                                 data-status="{{ $pc->status }}"
                                 @click="openEdit($el.dataset)"
                                 class="inline-flex items-center gap-1.5 rounded-[10px] bg-[#f1f5f9] px-3 py-2 text-[11px] font-semibold text-[#475569] transition hover:bg-slate-200">
@@ -170,7 +172,15 @@
                         </button>
 
                         <form action="{{ route('admin.pcs.destroy', $pc) }}" method="POST" class="ml-auto"
-                              onsubmit="return confirm('Hapus aset {{ $pc->kode_pc }}? Aset dengan riwayat transaksi akan diarsipkan.');">
+                              id="hapus-aset-{{ $pc->id }}"
+                              @submit.prevent="$dispatch('open-confirm', {
+                                  title: 'Hapus Aset?',
+                                  message: @js('Aset '.$pc->kode_pc.' akan dihapus. Aset dengan riwayat transaksi akan diarsipkan, bukan dihapus permanen.'),
+                                  confirmLabel: 'Ya, Hapus',
+                                  tone: 'danger',
+                                  icon: 'trash',
+                                  formId: 'hapus-aset-{{ $pc->id }}'
+                              })">
                             @csrf
                             @method('DELETE')
                             <button type="submit"
@@ -211,7 +221,7 @@
                 </button>
             </div>
 
-            <form action="{{ route('admin.pcs.store') }}" method="POST" @submit="submitting = true" class="space-y-4">
+            <form action="{{ route('admin.pcs.store') }}" method="POST" enctype="multipart/form-data" @submit="submitting = true" class="space-y-4">
                 @csrf
                 @include('admin.pcs.partials.form-fields', ['prefix' => 'add'])
 
@@ -252,7 +262,7 @@
                 </button>
             </div>
 
-            <form :action="editUrl" method="POST" @submit="submitting = true" class="space-y-4">
+            <form :action="editUrl" method="POST" enctype="multipart/form-data" @submit="submitting = true" class="space-y-4">
                 @csrf
                 @method('PUT')
                 @include('admin.pcs.partials.form-fields', ['prefix' => 'edit'])
@@ -368,6 +378,7 @@
                     lokasi: '',
                     nomor_meja: '',
                     spesifikasi: '',
+                    gambar_url: '',
                     status: 'tersedia'
                 },
                 editUrl: '',
@@ -383,6 +394,7 @@
                         lokasi: data.lokasi || '',
                         nomor_meja: data.nomorMeja || '',
                         spesifikasi: data.spesifikasi || '',
+                        gambar_url: data.gambarUrl || '',
                         status: data.status || 'tersedia'
                     };
 

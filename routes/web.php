@@ -7,6 +7,13 @@ use App\Http\Controllers\Admin\PcController;
 use App\Http\Controllers\Admin\PeminjamanController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Mahasiswa\DashboardController as MahasiswaDashboardController;
+use App\Http\Controllers\Mahasiswa\KatalogController;
+use App\Http\Controllers\Mahasiswa\LaporanController as MahasiswaLaporanController;
+use App\Http\Controllers\Mahasiswa\NotificationController as MahasiswaNotificationController;
+use App\Http\Controllers\Mahasiswa\PeminjamanController as MahasiswaPeminjamanController;
+use App\Http\Controllers\Mahasiswa\ProfileController as MahasiswaProfileController;
+use App\Http\Controllers\Mahasiswa\ScanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -34,9 +41,30 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'role:mahasiswa'])->group(function () {
-    Route::get('/home', function () {
-        return view('dashboard');
-    })->name('home');
+    Route::get('/home', [MahasiswaDashboardController::class, 'index'])->name('home');
+
+    // Katalog perangkat
+    Route::get('/katalog', [KatalogController::class, 'index'])->name('mahasiswa.katalog.index');
+    Route::get('/katalog/{pc}', [KatalogController::class, 'show'])->name('mahasiswa.katalog.show');
+
+    // Reservasi & riwayat peminjaman
+    Route::get('/peminjaman', [MahasiswaPeminjamanController::class, 'index'])->name('mahasiswa.peminjaman.index');
+    Route::get('/peminjaman/ajukan', [MahasiswaPeminjamanController::class, 'create'])->name('mahasiswa.peminjaman.create');
+    Route::post('/peminjaman', [MahasiswaPeminjamanController::class, 'store'])->name('mahasiswa.peminjaman.store');
+    Route::post('/peminjaman/{peminjaman}/batalkan', [MahasiswaPeminjamanController::class, 'cancel'])->name('mahasiswa.peminjaman.cancel');
+    Route::post('/peminjaman/{peminjaman}/selesai', [MahasiswaPeminjamanController::class, 'complete'])->name('mahasiswa.peminjaman.complete');
+
+    // Scan QR & pelaporan kerusakan
+    Route::get('/scan', [ScanController::class, 'index'])->name('mahasiswa.scan.index');
+    Route::get('/scan/cari', [ScanController::class, 'lookup'])->name('mahasiswa.scan.lookup');
+    Route::get('/laporan', [MahasiswaLaporanController::class, 'index'])->name('mahasiswa.laporan.index');
+    Route::post('/laporan', [MahasiswaLaporanController::class, 'store'])->name('mahasiswa.laporan.store');
+
+    // Notifikasi & profil
+    Route::get('/notifikasi', [MahasiswaNotificationController::class, 'index'])->name('mahasiswa.notifications.index');
+    Route::patch('/notifikasi/read-all', [MahasiswaNotificationController::class, 'markAllAsRead'])->name('mahasiswa.notifications.readAll');
+    Route::patch('/notifikasi/{notification}/read', [MahasiswaNotificationController::class, 'markAsRead'])->name('mahasiswa.notifications.read');
+    Route::get('/profil', [MahasiswaProfileController::class, 'index'])->name('mahasiswa.profile');
 });
 
 Route::middleware(['auth', 'role:laboran'])->prefix('admin')->name('admin.')->group(function () {

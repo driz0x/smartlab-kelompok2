@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Pc;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PcController extends Controller
@@ -49,6 +51,13 @@ class PcController extends Controller
     {
         $validated = $this->validatePc($request);
 
+        $gambar = $request->file('gambar');
+        unset($validated['gambar'], $validated['hapus_gambar']);
+
+        if ($gambar instanceof UploadedFile) {
+            $validated['gambar'] = $this->simpanGambar($gambar, $validated['kode_pc']);
+        }
+
         $pc = Pc::create($validated);
 
         ActivityLogger::record(
@@ -66,6 +75,18 @@ class PcController extends Controller
     public function update(Request $request, Pc $pc)
     {
         $validated = $this->validatePc($request, $pc->id);
+
+        $gambar = $request->file('gambar');
+        $hapusGambar = (bool) ($validated['hapus_gambar'] ?? false);
+        unset($validated['gambar'], $validated['hapus_gambar']);
+
+        if ($gambar instanceof UploadedFile) {
+            $this->hapusGambarLama($pc->gambar);
+            $validated['gambar'] = $this->simpanGambar($gambar, $validated['kode_pc']);
+        } elseif ($hapusGambar) {
+            $this->hapusGambarLama($pc->gambar);
+            $validated['gambar'] = null;
+        }
 
         $kodeLama = $pc->kode_pc;
         $pc->update($validated);
@@ -142,6 +163,47 @@ class PcController extends Controller
             'nomor_meja' => ['nullable', 'string', 'max:20'],
             'spesifikasi' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::in(Pc::STATUSES)],
+            'gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'hapus_gambar' => ['nullable', 'boolean'],
+        ], [
+            'gambar.image' => 'Berkas foto aset harus berupa gambar.',
+            'gambar.mimes' => 'Format foto aset harus JPG, PNG, atau WEBP.',
+            'gambar.max' => 'Ukuran foto aset maksimal 3 MB.',
         ]);
+    }
+
+    /**
+     * Simpan foto aset ke public/uploads/assets agar tidak bergantung
+     * pada `php artisan storage:link` (ramah lingkungan Windows/XAMPP).
+     */
+    private function simpanGambar(UploadedFile $file, string $kodeAset): string
+    {
+        $folder = public_path('uploads/assets');
+
+        if (! is_dir($folder)) {
+            mkdir($folder, 0775, true);
+        }
+
+        $ekstensi = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $nama = Str::slug($kodeAset).'-'.now()->format('YmdHis').'-'.Str::lower(Str::random(6)).'.'.$ekstensi;
+
+        $file->move($folder, $nama);
+
+        return 'uploads/assets/'.$nama;
+    }
+
+    private function hapusGambarLama(?string $gambar): void
+    {
+        $gambar = trim((string) $gambar);
+
+        if ($gambar === '' || ! str_starts_with($gambar, 'uploads/assets/')) {
+            return;
+        }
+
+        $path = public_path($gambar);
+
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 }

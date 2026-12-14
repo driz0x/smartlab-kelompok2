@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" role="img" aria-label="Ilustrasi laptop laboratorium">
+  <defs>
+    <linearGradient id="laptop-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="laptop-screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e40af"/>
+      <stop offset="1" stop-color="#0f2e6b"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#laptop-bg)"/>
+  <circle cx="240" cy="142" r="98" fill="#ffffff" opacity=".5"/>
+  <circle cx="388" cy="72" r="12" fill="#93c5fd" opacity=".5"/>
+  <circle cx="92" cy="200" r="14" fill="#93c5fd" opacity=".45"/>
+  <path d="M150 60h180a10 10 0 0 1 10 10v104H140V70a10 10 0 0 1 10-10z" fill="url(#laptop-screen)"/>
+  <rect x="151" y="71" width="178" height="92" rx="6" fill="#bfdbfe"/>
+  <rect x="165" y="86" width="70" height="9" rx="4.5" fill="#1e40af"/>
+  <rect x="165" y="104" width="130" height="6.5" rx="3.25" fill="#3b82f6" opacity=".85"/>
+  <rect x="165" y="118" width="104" height="6.5" rx="3.25" fill="#60a5fa" opacity=".7"/>
+  <rect x="165" y="132" width="142" height="6.5" rx="3.25" fill="#60a5fa" opacity=".55"/>
+  <path d="M118 174h244l22 32a8 8 0 0 1-6.8 12.4H102.8A8 8 0 0 1 96 206z" fill="#cbd5e1"/>
+  <path d="M132 182h216l14 22H118z" fill="#e2e8f0"/>
+  <rect x="196" y="196" width="88" height="7" rx="3.5" fill="#94a3b8" opacity=".6"/>
+  <rect x="96" y="218" width="288" height="9" rx="4.5" fill="#93c5fd" opacity=".7"/>
+</svg>

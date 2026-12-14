@@ -175,7 +175,15 @@
                         </button>
 
                         <form action="{{ route('admin.peminjamans.approve', $peminjaman) }}" method="POST" class="flex-1"
-                              onsubmit="return confirm('Setujui pengajuan {{ $peminjaman->kode_booking }}? Jadwal akan divalidasi ulang terhadap bentrok.');">
+                              id="setujui-peminjaman-{{ $peminjaman->id }}"
+                              @submit.prevent="$dispatch('open-confirm', {
+                                  title: 'Setujui Peminjaman?',
+                                  message: @js('Pengajuan '.$peminjaman->kode_booking.' akan disetujui. Jadwal akan divalidasi ulang terhadap bentrok sebelum disimpan.'),
+                                  confirmLabel: 'Ya, Setujui',
+                                  tone: 'primary',
+                                  icon: 'check',
+                                  formId: 'setujui-peminjaman-{{ $peminjaman->id }}'
+                              })">
                             @csrf
                             <button type="submit"
                                     class="inline-flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#1e40af] px-3 py-[11px] text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8]">

@@ -174,8 +174,15 @@
                 Keluar dari sistem akan mengakhiri sesi Anda di perangkat ini. Pastikan seluruh pekerjaan telah tersimpan.
             </p>
 
-            <form method="POST" action="{{ route('logout') }}"
-                  onsubmit="return confirm('Yakin ingin keluar dari sistem SmartLab?');" class="mt-4">
+            <form method="POST" action="{{ route('logout') }}" id="logout-form-profile" class="mt-4"
+                  @submit.prevent="$dispatch('open-confirm', {
+                      title: 'Keluar dari Sistem?',
+                      message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh perubahan data telah disimpan.',
+                      confirmLabel: 'Ya, Keluar',
+                      tone: 'danger',
+                      icon: 'logout',
+                      formId: 'logout-form-profile'
+                  })">
                 @csrf
                 <button type="submit"
                         class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#fef2f2] px-4 py-2.5 text-sm font-semibold text-[#b91c1c] transition hover:bg-red-100">

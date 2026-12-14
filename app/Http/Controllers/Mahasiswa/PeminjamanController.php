@@ -1,0 +1,307 @@
+<?php
+
+namespace App\Http\Controllers\Mahasiswa;
+
+use App\Http\Controllers\Controller;
+use App\Models\Pc;
+use App\Models\Peminjaman;
+use App\Models\User;
+use App\Support\ActivityLogger;
+use App\Support\Notifier;
+use App\Support\TanggalIndonesia;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class PeminjamanController extends Controller
+{
+    public function index(Request $request)
+    {
+        $filter = $request->input('filter', 'semua');
+
+        $query = Peminjaman::with(['pc', 'reviewer'])
+            ->where('user_id', Auth::id());
+
+        if (in_array($filter, Peminjaman::STATUSES, true)) {
+            $query->where('status', $filter);
+        } else {
+            $filter = 'semua';
+        }
+
+        $peminjamans = $query
+            ->orderByRaw("CASE WHEN status IN ('aktif', 'disetujui', 'menunggu') THEN 0 ELSE 1 END")
+            ->latest()
+            ->get();
+
+        $counts = ['semua' => Peminjaman::where('user_id', Auth::id())->count()];
+
+        foreach (Peminjaman::STATUSES as $status) {
+            $counts[$status] = Peminjaman::where('user_id', Auth::id())
+                ->where('status', $status)
+                ->count();
+        }
+
+        return view('mahasiswa.peminjaman.index', compact('peminjamans', 'counts', 'filter'));
+    }
+
+    public function create(Request $request)
+    {
+        $pcs = Pc::where('status', 'tersedia')->orderBy('kode_pc')->get();
+
+        $pcTerpilih = null;
+
+        if ($request->filled('pc')) {
+            $pcTerpilih = Pc::where('status', 'tersedia')->find($request->input('pc'));
+        }
+
+        $defaultTanggal = $request->input('tanggal', now()->toDateString());
+
+        return view('mahasiswa.peminjaman.create', compact('pcs', 'pcTerpilih', 'defaultTanggal'));
+    }
+
+    public function store(Request $request)
+    {
+        try {
+            $peminjaman = $this->buatPengajuan($request);
+        } catch (ValidationException $exception) {
+            // Submit asinkron dari modal: kirim daftar error agar isian form
+            // tetap utuh di sisi klien dan pesan tampil di dalam modal.
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Periksa kembali data pengajuan peminjaman Anda.',
+                    'errors' => $exception->errors(),
+                ], 422);
+            }
+
+            // Pengajuan dari pop-up modal tanpa JS: buka kembali modal di halaman asal
+            // dengan input lama dan pesan error terpasang di dalam modal.
+            if ($request->filled('asal_form')) {
+                return back()
+                    ->withInput()
+                    ->withErrors($exception->errors())
+                    ->with('buka_modal_peminjaman', true);
+            }
+
+            throw $exception;
+        }
+
+        if ($request->expectsJson()) {
+            return $this->responsBerhasilJson($peminjaman);
+        }
+
+        return redirect()
+            ->route('mahasiswa.peminjaman.index')
+            ->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil dikirim dan menunggu persetujuan laboran.");
+    }
+
+    /**
+     * Respons JSON untuk modal feedback "Pengajuan Berhasil Dikirim!".
+     */
+    private function responsBerhasilJson(Peminjaman $peminjaman): JsonResponse
+    {
+        $peminjaman->loadMissing('pc');
+
+        return response()->json([
+            'message' => "Pengajuan {$peminjaman->kode_booking} berhasil dikirim dan menunggu persetujuan laboran.",
+            'data' => [
+                'id' => $peminjaman->id,
+                'kode_booking' => $peminjaman->kode_booking,
+                'nama_aset' => $peminjaman->pc->nama_perangkat ?? '-',
+                'kode_aset' => $peminjaman->pc->kode_pc ?? '-',
+                'status_label' => 'Menunggu Persetujuan',
+                'tanggal_label' => TanggalIndonesia::tanggal($peminjaman->tanggal_pinjam),
+                'waktu_label' => TanggalIndonesia::rentangWaktu(
+                    (string) $peminjaman->jam_mulai,
+                    (string) $peminjaman->jam_selesai,
+                ),
+                'redirect_url' => route('mahasiswa.peminjaman.index'),
+            ],
+        ], 201);
+    }
+
+    /**
+     * Validasi + simpan pengajuan peminjaman (status awal selalu `menunggu`).
+     *
+     * @throws ValidationException
+     */
+    private function buatPengajuan(Request $request): Peminjaman
+    {
+        $validated = $request->validate([
+            'pc_id' => ['required', Rule::exists('pcs', 'id')->whereNull('deleted_at')],
+            'tanggal_pinjam' => ['required', 'date', 'after_or_equal:today'],
+            'jam_mulai' => ['required', 'date_format:H:i'],
+            'jam_selesai' => ['required', 'date_format:H:i', 'after:jam_mulai'],
+            'dosen_pembimbing' => ['required', 'string', 'max:100'],
+            'keperluan' => ['required', 'string', 'max:500'],
+            'sop_setuju' => ['accepted'],
+        ], [
+            'pc_id.required' => 'Pilih aset laboratorium yang ingin dipinjam.',
+            'pc_id.exists' => 'Aset laboratorium yang dipilih tidak tersedia di sistem.',
+            'tanggal_pinjam.after_or_equal' => 'Tanggal peminjaman tidak boleh di masa lalu.',
+            'jam_selesai.after' => 'Jam selesai harus lebih besar dari jam mulai.',
+            'dosen_pembimbing.required' => 'Nama dosen pembimbing wajib diisi.',
+            'keperluan.required' => 'Tujuan/keperluan peminjaman wajib diisi.',
+            'sop_setuju.accepted' => 'Anda wajib menyetujui SOP penggunaan laboratorium sebelum mengirim pengajuan.',
+        ]);
+
+        $pc = Pc::find($validated['pc_id']);
+
+        if (! $pc) {
+            throw ValidationException::withMessages([
+                'pc_id' => 'Aset laboratorium tidak ditemukan atau sudah dihapus dari sistem.',
+            ]);
+        }
+
+        if ($pc->status === 'maintenance') {
+            throw ValidationException::withMessages([
+                'pc_id' => "Aset {$pc->kode_pc} sedang dalam pemeliharaan dan belum dapat diajukan.",
+            ]);
+        }
+
+        if ($pc->status !== 'tersedia') {
+            throw ValidationException::withMessages([
+                'pc_id' => "Aset {$pc->kode_pc} sedang digunakan. Silakan pilih unit lain yang tersedia.",
+            ]);
+        }
+
+        if (Peminjaman::jadwalBentrok(
+            (int) $pc->id,
+            $validated['tanggal_pinjam'],
+            $validated['jam_mulai'],
+            $validated['jam_selesai'],
+        )) {
+            throw ValidationException::withMessages([
+                'jam_mulai' => 'Jadwal tersebut bentrok dengan pengajuan lain pada aset yang sama. Silakan pilih tanggal atau jam lain.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($validated, $pc) {
+            $peminjaman = Peminjaman::create([
+                'kode_booking' => Peminjaman::generateKodeBooking(),
+                'user_id' => Auth::id(),
+                'pc_id' => $pc->id,
+                'tanggal_pinjam' => $validated['tanggal_pinjam'],
+                'jam_mulai' => $validated['jam_mulai'],
+                'jam_selesai' => $validated['jam_selesai'],
+                'dosen_pembimbing' => $validated['dosen_pembimbing'],
+                'keperluan' => $validated['keperluan'],
+                'status' => 'menunggu',
+                'sop_disetujui_at' => now(),
+            ]);
+
+            ActivityLogger::record(
+                'ajukan_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                'Mengajukan peminjaman '.$peminjaman->kode_booking.' untuk aset '.$pc->kode_pc
+                    .' pada '.$peminjaman->tanggal_pinjam->translatedFormat('d M Y')
+                    .' pukul '.substr($peminjaman->jam_mulai, 0, 5).'–'.substr($peminjaman->jam_selesai, 0, 5).'.',
+            );
+
+            $this->notifyLaboran(
+                'Pengajuan Peminjaman Baru',
+                Auth::user()->name.' mengajukan peminjaman '.$pc->nama_perangkat.' ('.$pc->kode_pc.')'
+                    .' untuk '.$peminjaman->keperluan.' pada '
+                    .$peminjaman->tanggal_pinjam->translatedFormat('d M Y').'.',
+                'peminjaman',
+            );
+
+            return $peminjaman;
+        });
+    }
+
+    public function cancel(Peminjaman $peminjaman)
+    {
+        $this->pastikanMilikSendiri($peminjaman);
+
+        if (! $peminjaman->bisaDibatalkan()) {
+            return back()->with('error', 'Hanya pengajuan berstatus menunggu yang dapat dibatalkan.');
+        }
+
+        DB::transaction(function () use ($peminjaman) {
+            $peminjaman->update([
+                'status' => 'dibatalkan',
+                'reviewed_at' => now(),
+            ]);
+
+            $kodeAset = $peminjaman->pc->kode_pc ?? 'aset';
+
+            ActivityLogger::record(
+                'batalkan_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                "Membatalkan pengajuan peminjaman {$peminjaman->kode_booking} untuk aset {$kodeAset}.",
+            );
+
+            $this->notifyLaboran(
+                'Pengajuan Peminjaman Dibatalkan',
+                Auth::user()->name.' membatalkan pengajuan '.$peminjaman->kode_booking.' untuk aset '.$kodeAset.'.',
+                'peminjaman',
+            );
+        });
+
+        return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil dibatalkan.");
+    }
+
+    public function complete(Peminjaman $peminjaman)
+    {
+        $this->pastikanMilikSendiri($peminjaman);
+
+        if (! $peminjaman->bisaDiselesaikan()) {
+            return back()->with('error', 'Hanya peminjaman berstatus aktif yang dapat diselesaikan.');
+        }
+
+        DB::transaction(function () use ($peminjaman) {
+            $peminjaman->update([
+                'status' => 'selesai',
+            ]);
+
+            $pc = Pc::whereKey($peminjaman->pc_id)->lockForUpdate()->first();
+            $kodeAset = $pc->kode_pc ?? 'aset';
+
+            if ($pc) {
+                $masihDipakai = Peminjaman::where('pc_id', $pc->id)
+                    ->whereKeyNot($peminjaman->id)
+                    ->where('status', 'aktif')
+                    ->exists();
+
+                if (! $masihDipakai && $pc->status === 'dipinjam') {
+                    $pc->update(['status' => 'tersedia']);
+                }
+            }
+
+            ActivityLogger::record(
+                'selesaikan_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                "Menyelesaikan sesi peminjaman {$peminjaman->kode_booking} untuk aset {$kodeAset}.",
+            );
+
+            $this->notifyLaboran(
+                'Sesi Peminjaman Selesai',
+                Auth::user()->name.' menyelesaikan sesi peminjaman '.$peminjaman->kode_booking.' untuk aset '.$kodeAset.'.',
+                'peminjaman',
+            );
+        });
+
+        return back()->with('success', "Sesi peminjaman {$peminjaman->kode_booking} ditandai selesai. Terima kasih!");
+    }
+
+    private function pastikanMilikSendiri(Peminjaman $peminjaman): void
+    {
+        abort_unless((int) $peminjaman->user_id === (int) Auth::id(), 403);
+    }
+
+    /**
+     * Kirim notifikasi ke seluruh laboran.
+     */
+    private function notifyLaboran(string $judul, string $pesan, string $tipe): void
+    {
+        User::where('role', 'laboran')->pluck('id')->each(function (int $laboranId) use ($judul, $pesan, $tipe) {
+            Notifier::send($laboranId, $judul, $pesan, $tipe, route('admin.peminjamans.index'));
+        });
+    }
+}

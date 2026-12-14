@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" role="img" aria-label="Ilustrasi proyektor laboratorium">
+  <defs>
+    <linearGradient id="proyektor-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="proyektor-beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#93c5fd" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#bfdbfe" stop-opacity=".1"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#proyektor-bg)"/>
+  <circle cx="236" cy="140" r="98" fill="#ffffff" opacity=".5"/>
+  <circle cx="402" cy="66" r="11" fill="#93c5fd" opacity=".5"/>
+  <path d="M232 116h150l74-40v92l-74-40H232z" fill="url(#proyektor-beam)"/>
+  <rect x="86" y="112" width="150" height="58" rx="10" fill="#1e40af"/>
+  <rect x="86" y="112" width="150" height="20" rx="10" fill="#0f2e6b"/>
+  <circle cx="210" cy="142" r="17" fill="#60a5fa"/>
+  <circle cx="210" cy="142" r="9" fill="#bfdbfe"/>
+  <circle cx="210" cy="142" r="4" fill="#ffffff"/>
+  <rect x="104" y="144" width="52" height="6" rx="3" fill="#93c5fd" opacity=".8"/>
+  <rect x="104" y="156" width="34" height="6" rx="3" fill="#93c5fd" opacity=".55"/>
+  <circle cx="112" cy="126" r="3.5" fill="#34d399"/>
+  <rect x="130" y="170" width="20" height="24" fill="#1e40af"/>
+  <rect x="100" y="194" width="80" height="10" rx="5" fill="#0f2e6b"/>
+  <ellipse cx="240" cy="228" rx="150" ry="12" fill="#93c5fd" opacity=".55"/>
+</svg>

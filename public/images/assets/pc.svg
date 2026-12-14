@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" role="img" aria-label="Ilustrasi PC dan komputer laboratorium">
+  <defs>
+    <linearGradient id="pc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="pc-screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e40af"/>
+      <stop offset="1" stop-color="#0f2e6b"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#pc-bg)"/>
+  <circle cx="240" cy="144" r="98" fill="#ffffff" opacity=".5"/>
+  <circle cx="96" cy="70" r="10" fill="#93c5fd" opacity=".55"/>
+  <circle cx="392" cy="196" r="16" fill="#93c5fd" opacity=".45"/>
+  <rect x="132" y="56" width="216" height="136" rx="13" fill="url(#pc-screen)"/>
+  <rect x="145" y="69" width="190" height="110" rx="8" fill="#bfdbfe"/>
+  <rect x="159" y="86" width="88" height="10" rx="5" fill="#1e40af"/>
+  <rect x="159" y="106" width="140" height="7" rx="3.5" fill="#3b82f6" opacity=".85"/>
+  <rect x="159" y="121" width="118" height="7" rx="3.5" fill="#60a5fa" opacity=".8"/>
+  <rect x="159" y="136" width="152" height="7" rx="3.5" fill="#60a5fa" opacity=".6"/>
+  <rect x="159" y="151" width="96" height="7" rx="3.5" fill="#60a5fa" opacity=".45"/>
+  <rect x="222" y="192" width="36" height="24" fill="#1e40af"/>
+  <rect x="180" y="216" width="120" height="13" rx="6.5" fill="#0f2e6b"/>
+  <rect x="126" y="236" width="228" height="11" rx="5.5" fill="#93c5fd" opacity=".8"/>
+  <rect x="145" y="249" width="190" height="7" rx="3.5" fill="#bfdbfe" opacity=".75"/>
+</svg>

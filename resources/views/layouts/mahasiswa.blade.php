@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>SmartLab Mahasiswa — @yield('title', 'Beranda')</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700,800|jetbrains-mono:500,700&display=swap" rel="stylesheet" />
+
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    @stack('styles')
+
+    <style>
+        [x-cloak] { display: none !important; }
+
+        .font-mono-label {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            letter-spacing: 0.55px;
+        }
+
+        .scrollbar-slim::-webkit-scrollbar { width: 6px; height: 6px; }
+        .scrollbar-slim::-webkit-scrollbar-track { background: transparent; }
+        .scrollbar-slim::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 999px; }
+
+        .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+    </style>
+</head>
+<body class="bg-[#f8fafc] text-[#0f172a] antialiased" style="font-family: 'Plus Jakarta Sans', sans-serif;">
+
+@php
+    $user = Auth::user();
+
+    $inisial = \Illuminate\Support\Str::upper(
+        \Illuminate\Support\Str::substr(trim((string) ($user->name ?? 'M')), 0, 1)
+    );
+
+    $menu = [
+        ['route' => 'home', 'label' => 'Beranda', 'pattern' => 'home', 'icon' => 'home'],
+        ['route' => 'mahasiswa.katalog.index', 'label' => 'Katalog', 'pattern' => 'mahasiswa.katalog.*', 'icon' => 'grid'],
+        ['route' => 'mahasiswa.peminjaman.index', 'label' => 'Peminjaman', 'pattern' => 'mahasiswa.peminjaman.*', 'icon' => 'clipboard'],
+        ['route' => 'mahasiswa.laporan.index', 'label' => 'Pemeliharaan', 'pattern' => 'mahasiswa.laporan.*', 'icon' => 'wrench'],
+        ['route' => 'mahasiswa.profile', 'label' => 'Profil', 'pattern' => 'mahasiswa.profile', 'icon' => 'user'],
+    ];
+@endphp
+
+<div x-data="{
+        confirmOpen: false,
+        confirmTone: 'primary',
+        confirmIcon: 'alert',
+        confirmTitle: '',
+        confirmMessage: '',
+        confirmLabel: 'Ya, Lanjutkan',
+        confirmFormId: '',
+
+        openConfirm(detail) {
+            const data = detail || {};
+
+            this.confirmTone = data.tone === 'danger' ? 'danger' : 'primary';
+            this.confirmIcon = data.icon || (this.confirmTone === 'danger' ? 'alert' : 'check');
+            this.confirmTitle = data.title || 'Konfirmasi Tindakan';
+            this.confirmMessage = data.message || '';
+            this.confirmLabel = data.confirmLabel || 'Ya, Lanjutkan';
+            this.confirmFormId = data.formId || '';
+            this.confirmOpen = true;
+
+            this.$nextTick(() => {
+                if (this.$refs.confirmCancel) {
+                    this.$refs.confirmCancel.focus();
+                }
+            });
+        },
+
+        closeConfirm() {
+            this.confirmOpen = false;
+        },
+
+        submitConfirm() {
+            const form = this.confirmFormId ? document.getElementById(this.confirmFormId) : null;
+
+            this.confirmOpen = false;
+
+            if (form) {
+                form.submit();
+            }
+        }
+     }"
+     @keydown.escape.window="closeConfirm()"
+     @open-confirm.window="openConfirm($event.detail)">
+
+    {{-- ================= Desktop Top Navbar ================= --}}
+    <header class="sticky top-0 z-30 hidden border-b border-[#e2e8f0] bg-white/95 backdrop-blur lg:block">
+        <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
+            <div class="flex items-center gap-4 xl:gap-8">
+                <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-2.5">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-[13px] font-extrabold text-white">
+                        SL
+                    </span>
+                    <span class="text-lg font-extrabold tracking-tight text-[#0f2e6b]">
+                        Smart<span class="text-[#1e40af]">Lab</span>
+                    </span>
+                </a>
+
+                <nav class="flex items-center gap-0.5 xl:gap-1">
+                    @foreach (array_slice($menu, 0, 4) as $item)
+                        @php $aktif = request()->routeIs($item['pattern']); @endphp
+                        <a href="{{ route($item['route']) }}"
+                           class="shrink-0 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition xl:px-3
+                           {{ $aktif ? 'bg-[#eff6ff] text-[#1e40af]' : 'text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f2e6b]' }}">
+                            {{ $item['label'] }}
+                        </a>
+                    @endforeach
+                </nav>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2 xl:gap-2.5">
+                <a href="{{ route('mahasiswa.scan.index') }}"
+                   title="Scan QR aset"
+                   class="inline-flex items-center gap-2 rounded-xl bg-[#eff6ff] px-3 py-2 text-[12px] font-bold text-[#1e40af] transition hover:bg-[#dbeafe] xl:px-3.5">
+                    <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10" />
+                    </svg>
+                    <span class="hidden xl:inline">Scan QR</span>
+                </a>
+
+                <a href="{{ route('mahasiswa.notifications.index') }}"
+                   class="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#f1f5f9] text-[#475569] transition hover:bg-slate-200"
+                   aria-label="Notifikasi">
+                    <svg class="h-[19px] w-[19px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-2.1a2 2 0 01-.35-1.13V10a6.25 6.25 0 10-12.5 0v3.77c0 .4-.12.79-.35 1.13L4 17h11zM9.5 20a2.6 2.6 0 005 0" />
+                    </svg>
+                    @if (($navNotifikasi ?? 0) > 0)
+                        <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white">
+                            {{ $navNotifikasi > 9 ? '9+' : $navNotifikasi }}
+                        </span>
+                    @endif
+                </a>
+
+                <a href="{{ route('mahasiswa.profile') }}" class="flex items-center gap-2.5 rounded-full bg-[#f8fafc] py-1 pl-1 pr-1 transition hover:bg-[#f1f5f9] xl:pr-3">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-[12px] font-extrabold text-white">
+                        {{ $inisial }}
+                    </span>
+                    <span class="hidden max-w-[130px] truncate text-[12px] font-bold text-[#0f2e6b] xl:inline">{{ $user->name }}</span>
+                </a>
+
+                <form method="POST" action="{{ route('logout') }}" id="logout-desktop"
+                      @submit.prevent="$dispatch('open-confirm', {
+                          title: 'Keluar dari Sistem?',
+                          message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh pengajuan telah tersimpan.',
+                          confirmLabel: 'Ya, Keluar',
+                          tone: 'danger',
+                          icon: 'logout',
+                          formId: 'logout-desktop'
+                      })">
+                    @csrf
+                    <button type="submit"
+                            class="flex h-10 w-10 items-center justify-center rounded-full bg-[#fef2f2] text-[#b91c1c] transition hover:bg-red-100"
+                            aria-label="Keluar dari sistem">
+                        <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    {{-- ================= Mobile Header ================= --}}
+    <header class="sticky top-0 z-30 border-b border-[#e2e8f0]/80 bg-white/95 backdrop-blur lg:hidden">
+        <div class="flex items-center gap-3 px-4 py-3">
+            <a href="{{ route('mahasiswa.profile') }}" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-sm font-extrabold text-white">
+                {{ $inisial }}
+            </a>
+
+            <div class="min-w-0 flex-1">
+                <p class="truncate text-[15px] font-extrabold leading-tight text-[#0f172a]">
+                    Halo, {{ \Illuminate\Support\Str::of($user->name)->explode(' ')->first() }} 👋
+                </p>
+                <p class="truncate text-[11px] font-medium text-[#94a3b8]">
+                    {{ now()->locale('id')->translatedFormat('l, d F Y') }}
+                </p>
+            </div>
+
+            <a href="{{ route('mahasiswa.notifications.index') }}"
+               class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#475569]"
+               aria-label="Notifikasi">
+                <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-2.1a2 2 0 01-.35-1.13V10a6.25 6.25 0 10-12.5 0v3.77c0 .4-.12.79-.35 1.13L4 17h11zM9.5 20a2.6 2.6 0 005 0" />
+                </svg>
+                @if (($navNotifikasi ?? 0) > 0)
+                    <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white">
+                        {{ $navNotifikasi > 9 ? '9+' : $navNotifikasi }}
+                    </span>
+                @endif
+            </a>
+
+            <form method="POST" action="{{ route('logout') }}" id="logout-mobile"
+                  @submit.prevent="$dispatch('open-confirm', {
+                      title: 'Keluar dari Sistem?',
+                      message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh pengajuan telah tersimpan.',
+                      confirmLabel: 'Ya, Keluar',
+                      tone: 'danger',
+                      icon: 'logout',
+                      formId: 'logout-mobile'
+                  })">
+                @csrf
+                <button type="submit"
+                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fef2f2] text-[#b91c1c]"
+                        aria-label="Keluar dari sistem">
+                    <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </header>
+
+    {{-- ================= Konten ================= --}}
+    <main class="mx-auto w-full max-w-6xl px-4 pb-28 pt-4 md:px-6 md:pt-7 lg:pb-12">
+        @if (session('success'))
+            <div class="mb-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-[13px] font-medium text-emerald-700">
+                <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div class="mb-4 flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-[13px] font-medium text-red-700">
+                <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+                {{ session('error') }}
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="mb-4 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-red-700">
+                <p class="mb-1 text-[12px] font-bold">Terjadi kesalahan input:</p>
+                <ul class="list-inside list-disc space-y-0.5 text-[11px]">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @yield('content')
+    </main>
+
+    {{-- ================= Floating Scan Button (Mobile) ================= --}}
+    <a href="{{ route('mahasiswa.scan.index') }}"
+       class="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#1e40af] to-[#0f2e6b] text-white shadow-[0_10px_24px_rgba(30,64,175,0.42)] transition active:scale-95 lg:hidden"
+       aria-label="Scan QR aset">
+        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10" />
+        </svg>
+    </a>
+
+    {{-- ================= Bottom Navigation (Mobile) ================= --}}
+    <nav class="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-[#e2e8f0] bg-white/95 px-1.5 pt-1.5 backdrop-blur lg:hidden">
+        <div class="flex items-start justify-around">
+            @foreach ($menu as $item)
+                @php $aktif = request()->routeIs($item['pattern']); @endphp
+                <a href="{{ route($item['route']) }}"
+                   class="relative flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1.5 transition
+                   {{ $aktif ? 'text-[#1e40af]' : 'text-[#94a3b8]' }}">
+
+                    @if ($item['icon'] === 'home')
+                        <svg class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 01-1.5 1.5h-4v-6h-5v6h-4A1.5 1.5 0 014 19v-8.5z" />
+                        </svg>
+                    @elseif ($item['icon'] === 'grid')
+                        <svg class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                            <rect x="4" y="4" width="7" height="7" rx="2" />
+                            <rect x="13" y="4" width="7" height="7" rx="2" />
+                            <rect x="4" y="13" width="7" height="7" rx="2" />
+                            <rect x="13" y="13" width="7" height="7" rx="2" />
+                        </svg>
+                    @elseif ($item['icon'] === 'clipboard')
+                        <svg class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5h6a1.5 1.5 0 011.5 1.5v0A1.5 1.5 0 0115 7.5H9A1.5 1.5 0 017.5 6v0A1.5 1.5 0 019 4.5z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 6H6a2 2 0 00-2 2v11a2 2 0 002 2h12a2 2 0 002-2V8a2 2 0 00-2-2h-1.5M9 12h6M9 16h4" />
+                        </svg>
+                    @elseif ($item['icon'] === 'wrench')
+                        <svg class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14.5 5.5a4 4 0 00-5.2 5.2L4 16v4h4l5.3-5.3a4 4 0 105.2-5.2l-2.8 2.8-2.1-2.1 2.9-2.7z" />
+                        </svg>
+                    @else
+                        <svg class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                            <circle cx="12" cy="8" r="3.4" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 20c0-3.3 3.1-6 7-6s7 2.7 7 6" />
+                        </svg>
+                    @endif
+
+                    <span class="text-[10px] font-semibold">{{ $item['label'] }}</span>
+
+                    @if ($item['icon'] === 'clipboard' && ($navPeminjamanAktif ?? 0) > 0)
+                        <span class="absolute right-1.5 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white">
+                            {{ $navPeminjamanAktif > 9 ? '9+' : $navPeminjamanAktif }}
+                        </span>
+                    @endif
+                </a>
+            @endforeach
+        </div>
+    </nav>
+
+    {{-- ================= Modal Konfirmasi Global (Alpine.js) ================= --}}
+    <div x-show="confirmOpen"
+         x-cloak
+         style="display: none;"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed inset-0 z-[70] flex items-center justify-center bg-[#0f172a]/60 p-4 backdrop-blur-sm"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="mhs-confirm-title"
+         aria-describedby="mhs-confirm-message">
+
+        <div @click.away="closeConfirm()"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
+
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
+                 :class="confirmTone === 'danger' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-[#1e40af]'">
+                <svg x-show="confirmIcon === 'logout'" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                <svg x-show="confirmIcon === 'check'" x-cloak class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+                <svg x-show="confirmIcon === 'alert' || ! ['logout', 'check'].includes(confirmIcon)" x-cloak class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+            </div>
+
+            <h2 id="mhs-confirm-title" class="mt-4 text-lg font-bold text-[#0f172a]" x-text="confirmTitle"></h2>
+            <p id="mhs-confirm-message" class="mt-1.5 text-sm leading-relaxed text-[#64748b]" x-text="confirmMessage"></p>
+
+            <div class="mt-6 grid grid-cols-2 gap-2">
+                <button type="button"
+                        x-ref="confirmCancel"
+                        @click="closeConfirm()"
+                        class="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-semibold text-[#475569] transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300">
+                    Batal
+                </button>
+                <button type="button"
+                        @click="submitConfirm()"
+                        :class="confirmTone === 'danger' ? 'bg-[#dc2626] hover:bg-red-700 focus:ring-red-300' : 'bg-[#1e40af] hover:bg-[#1d4ed8] focus:ring-blue-300'"
+                        class="rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2">
+                    <span x-text="confirmLabel"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    window.smartlabConfirm = function (options) {
+        window.dispatchEvent(new CustomEvent('open-confirm', { detail: options || {} }));
+    };
+</script>
+
+@stack('scripts')
+</body>
+</html>

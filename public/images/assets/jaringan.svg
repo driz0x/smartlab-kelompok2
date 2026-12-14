@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" role="img" aria-label="Ilustrasi perangkat jaringan dan periferal laboratorium">
+  <defs>
+    <linearGradient id="jaringan-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#jaringan-bg)"/>
+  <circle cx="240" cy="144" r="98" fill="#ffffff" opacity=".5"/>
+  <circle cx="104" cy="80" r="11" fill="#93c5fd" opacity=".5"/>
+  <circle cx="384" cy="190" r="15" fill="#93c5fd" opacity=".45"/>
+  <path d="M240 52a54 54 0 0 1 54 54" fill="none" stroke="#93c5fd" stroke-width="7" stroke-linecap="round"/>
+  <path d="M240 74a32 32 0 0 1 32 32" fill="none" stroke="#60a5fa" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="240" cy="62" r="7" fill="#1e40af"/>
+  <rect x="126" y="132" width="228" height="66" rx="12" fill="#1e40af"/>
+  <rect x="126" y="150" width="228" height="30" fill="#0f2e6b" opacity=".35"/>
+  <circle cx="158" cy="165" r="6" fill="#34d399"/>
+  <circle cx="182" cy="165" r="6" fill="#fbbf24"/>
+  <circle cx="206" cy="165" r="6" fill="#60a5fa"/>
+  <rect x="238" y="156" width="52" height="8" rx="4" fill="#93c5fd" opacity=".75"/>
+  <rect x="238" y="170" width="34" height="6" rx="3" fill="#93c5fd" opacity=".5"/>
+  <rect x="304" y="152" width="34" height="20" rx="4" fill="#bfdbfe"/>
+  <path d="M196 132v-30m88 30v-30" stroke="#1e40af" stroke-width="6" stroke-linecap="round"/>
+  <rect x="188" y="88" width="16" height="16" rx="4" fill="#3b82f6"/>
+  <rect x="276" y="88" width="16" height="16" rx="4" fill="#3b82f6"/>
+  <rect x="150" y="212" width="180" height="12" rx="6" fill="#93c5fd" opacity=".7"/>
+  <rect x="170" y="230" width="140" height="8" rx="4" fill="#bfdbfe" opacity=".7"/>
+</svg>

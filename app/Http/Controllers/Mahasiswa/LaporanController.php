@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Http\Controllers\Mahasiswa;
+
+use App\Http\Controllers\Controller;
+use App\Models\Laporan;
+use App\Models\Pc;
+use App\Models\User;
+use App\Support\ActivityLogger;
+use App\Support\Notifier;
+use App\Support\TanggalIndonesia;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class LaporanController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = Auth::user();
+
+        $laporans = Laporan::with(['pc', 'handler'])
+            ->where('user_id', $user->id)
+            ->latest()
+            ->get();
+
+        $pcs = Pc::orderBy('kode_pc')->get();
+
+        $pcTerpilih = null;
+
+        if ($request->filled('pc')) {
+            $pcTerpilih = Pc::find($request->input('pc'));
+        } elseif ($request->filled('kode')) {
+            $pcTerpilih = Pc::whereRaw('LOWER(kode_pc) = ?', [strtolower((string) $request->input('kode'))])->first();
+        }
+
+        $counts = [
+            'total' => $laporans->count(),
+            'menunggu' => $laporans->where('status', 'menunggu')->count(),
+            'diproses' => $laporans->where('status', 'diproses')->count(),
+            'selesai' => $laporans->where('status', 'selesai')->count(),
+        ];
+
+        return view('mahasiswa.laporan.index', compact('laporans', 'pcs', 'pcTerpilih', 'counts'));
+    }
+
+    public function store(Request $request)
+    {
+        try {
+            $validated = $request->validate([
+                'pc_id' => ['required', Rule::exists('pcs', 'id')->whereNull('deleted_at')],
+                'kategori_masalah' => ['required', Rule::in(Laporan::KATEGORI_MASALAH)],
+                'prioritas' => ['nullable', Rule::in(Laporan::PRIORITAS)],
+                'deskripsi' => ['required', 'string', 'min:10', 'max:250'],
+                'foto_bukti' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            ], [
+                'pc_id.required' => 'Pilih perangkat yang mengalami kerusakan.',
+                'pc_id.exists' => 'Perangkat yang dipilih tidak tersedia di sistem.',
+                'kategori_masalah.required' => 'Pilih jenis kerusakan terlebih dahulu.',
+                'kategori_masalah.in' => 'Jenis kerusakan yang dipilih tidak dikenali sistem.',
+                'prioritas.in' => 'Tingkat prioritas yang dipilih tidak dikenali sistem.',
+                'deskripsi.required' => 'Deskripsi kerusakan wajib diisi.',
+                'deskripsi.min' => 'Deskripsi kerusakan minimal 10 karakter.',
+                'deskripsi.max' => 'Deskripsi kerusakan maksimal 250 karakter.',
+                'foto_bukti.image' => 'Foto bukti harus berupa gambar.',
+                'foto_bukti.mimes' => 'Foto bukti harus berformat JPG, PNG, atau WEBP.',
+                'foto_bukti.max' => 'Ukuran foto bukti maksimal 5 MB.',
+            ]);
+        } catch (ValidationException $exception) {
+            // Submit asinkron: kirim daftar error agar form & pratinjau foto tetap utuh.
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Periksa kembali data laporan kerusakan Anda.',
+                    'errors' => $exception->errors(),
+                ], 422);
+            }
+
+            throw $exception;
+        }
+
+        $pc = Pc::find($validated['pc_id']);
+
+        if (! $pc) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Perangkat tidak ditemukan atau sudah dihapus.',
+                    'errors' => ['pc_id' => ['Perangkat tidak ditemukan atau sudah dihapus.']],
+                ], 422);
+            }
+
+            return back()->withInput()->with('error', 'Perangkat tidak ditemukan atau sudah dihapus.');
+        }
+
+        $foto = null;
+
+        if ($request->hasFile('foto_bukti')) {
+            $file = $request->file('foto_bukti');
+            $nama = 'laporan-'.$pc->kode_pc.'-'.now()->format('YmdHis').'-'.Str::random(6).'.'.$file->getClientOriginalExtension();
+            $file->move(public_path('uploads/laporan'), $nama);
+            $foto = 'uploads/laporan/'.$nama;
+        }
+
+        $laporan = DB::transaction(function () use ($validated, $pc, $foto) {
+            $laporan = Laporan::create([
+                'user_id' => Auth::id(),
+                'pc_id' => $pc->id,
+                'kategori_masalah' => $validated['kategori_masalah'],
+                'prioritas' => $validated['prioritas'] ?? 'sedang',
+                'deskripsi' => $validated['deskripsi'],
+                'foto_bukti' => $foto,
+                'status' => 'menunggu',
+            ]);
+
+            if ($pc->status === 'tersedia') {
+                $pc->update(['status' => 'maintenance']);
+            }
+
+            ActivityLogger::record(
+                'kirim_laporan',
+                Laporan::class,
+                $laporan->id,
+                "Mengirim laporan kerusakan {$validated['kategori_masalah']} pada aset {$pc->kode_pc}.",
+            );
+
+            User::where('role', 'laboran')->pluck('id')->each(function (int $laboranId) use ($pc, $validated) {
+                Notifier::send(
+                    $laboranId,
+                    'Laporan Kerusakan Baru',
+                    Auth::user()->name.' melaporkan kerusakan '.$validated['kategori_masalah']
+                        .' pada '.$pc->nama_perangkat.' ('.$pc->kode_pc.').',
+                    'pemeliharaan',
+                    route('admin.laporans.index'),
+                );
+            });
+
+            return $laporan;
+        });
+
+        if ($request->expectsJson()) {
+            return $this->responsBerhasilJson($laporan, $pc);
+        }
+
+        return redirect()
+            ->route('mahasiswa.laporan.index')
+            ->with('success', 'Laporan kerusakan berhasil dikirim. Laboran akan menindaklanjuti laporan Anda.');
+    }
+
+    /**
+     * Respons JSON untuk modal feedback "Laporan Kerusakan Terkirim!".
+     */
+    private function responsBerhasilJson(Laporan $laporan, Pc $pc): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Laporan kerusakan berhasil dikirim. Laboran akan menindaklanjuti laporan Anda.',
+            'data' => [
+                'id' => $laporan->id,
+                'nama_aset' => $pc->nama_perangkat,
+                'kode_aset' => $pc->kode_pc,
+                'kategori_masalah' => $laporan->kategori_masalah,
+                'prioritas_label' => 'Prioritas '.ucfirst((string) $laporan->prioritas),
+                'status_label' => 'Menunggu Penanganan',
+                'tanggal_label' => TanggalIndonesia::tanggal($laporan->created_at),
+                'redirect_url' => route('mahasiswa.laporan.index'),
+            ],
+        ], 201);
+    }
+}
