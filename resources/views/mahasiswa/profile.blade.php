@@ -23,27 +23,29 @@
     ];
 @endphp
 
-<div class="grid gap-4 lg:grid-cols-5">
+<div class="grid gap-4 pb-28 lg:grid-cols-5 lg:pb-8">
     <div class="space-y-4 lg:col-span-3">
         <!-- Kartu Identitas -->
         <section class="relative overflow-hidden rounded-[20px] bg-gradient-to-r from-[#0f2e6b] to-[#1e40af] p-5 text-white shadow-[0px_10px_28px_rgba(15,46,107,0.22)]">
             <div class="pointer-events-none absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"></div>
 
             <div class="relative flex items-center gap-4">
-                <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white text-2xl font-extrabold text-[#1e40af] shadow-[0_6px_18px_rgba(0,0,0,0.2)]">
+                {{-- Avatar inisial pengguna (bukan logo aplikasi) --}}
+                <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#1e40af] text-2xl font-extrabold text-white ring-2 ring-white/70 shadow-[0_6px_18px_rgba(0,0,0,0.2)]"
+                      aria-hidden="true">
                     {{ $inisial }}
                 </span>
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                     <p class="font-mono-label text-[9px] font-bold uppercase tracking-[0.8px] text-[#93c5fd]">Mahasiswa</p>
-                    <h1 class="truncate text-xl font-extrabold leading-tight">{{ $user->name }}</h1>
-                    <p class="truncate text-[11px] text-[#dbeafe]">NIM {{ $user->nim_nip }}</p>
+                    <h1 class="break-words text-xl font-extrabold leading-tight">{{ $user->name }}</h1>
+                    <p class="break-words text-[11px] text-[#dbeafe]">NIM {{ $user->nim_nip }}</p>
                 </div>
             </div>
 
-            <div class="relative mt-4 grid grid-cols-2 gap-2">
+            <div class="relative mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div class="rounded-[12px] bg-white/10 px-3 py-2 ring-1 ring-white/15">
                     <p class="text-[9px] font-bold uppercase tracking-wide text-[#93c5fd]">Email</p>
-                    <p class="truncate text-[11px] font-semibold">{{ $user->email }}</p>
+                    <p class="break-all text-[11px] font-semibold">{{ $user->email }}</p>
                 </div>
                 <div class="rounded-[12px] bg-white/10 px-3 py-2 ring-1 ring-white/15">
                     <p class="text-[9px] font-bold uppercase tracking-wide text-[#93c5fd]">Status Akun</p>
@@ -68,10 +70,10 @@
         </section>
 
         <!-- Pintasan -->
-        <section class="grid grid-cols-2 gap-2.5">
+        <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             @foreach ($pintasan as $item)
                 <a href="{{ $item['route'] }}"
-                   class="flex items-center gap-2.5 rounded-[14px] border border-[#e2e8f0] bg-white p-3 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:border-[#bfdbfe]">
+                   class="flex min-w-0 items-center gap-2.5 rounded-[14px] border border-[#e2e8f0] bg-white p-3 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:border-[#bfdbfe]">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#eff6ff] text-[#1e40af]">
                         @if ($item['icon'] === 'bell')
                             <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-2.1a2 2 0 01-.35-1.13V10a6.25 6.25 0 10-12.5 0v3.77c0 .4-.12.79-.35 1.13L4 17h11zM9.5 20a2.6 2.6 0 005 0" /></svg>
@@ -83,9 +85,9 @@
                             <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.5 5.5a4 4 0 00-5.2 5.2L4 16v4h4l5.3-5.3a4 4 0 105.2-5.2l-2.8 2.8-2.1-2.1 2.9-2.7z" /></svg>
                         @endif
                     </span>
-                    <div class="min-w-0">
-                        <p class="truncate text-[11.5px] font-bold text-[#0f172a]">{{ $item['label'] }}</p>
-                        <p class="truncate text-[9.5px] text-[#94a3b8]">{{ $item['ket'] }}</p>
+                    <div class="min-w-0 flex-1 break-words">
+                        <p class="break-words text-[11.5px] font-bold text-[#0f172a]">{{ $item['label'] }}</p>
+                        <p class="break-words text-[9.5px] text-[#94a3b8]">{{ $item['ket'] }}</p>
                     </div>
                 </a>
             @endforeach
@@ -122,17 +124,17 @@
 
             <div class="mt-3">
                 @forelse ($aktivitas as $log)
-                    <div class="relative flex gap-3 pb-3.5 last:pb-0">
+                    <div class="relative flex min-w-0 gap-3 pb-3.5 last:pb-0">
                         <div class="flex flex-col items-center">
                             <span class="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#1e40af]"></span>
                             @if (! $loop->last)
                                 <span class="mt-0.5 w-px flex-1 bg-[#e2e8f0]"></span>
                             @endif
                         </div>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-[11px] font-semibold text-[#0f172a]">{{ $aksiLabel[$log->aksi] ?? \Illuminate\Support\Str::headline($log->aksi) }}</p>
-                            <p class="mt-0.5 text-[10px] leading-relaxed text-[#64748b]">{{ $log->keterangan }}</p>
-                            <p class="mt-0.5 text-[9px] font-medium text-[#94a3b8]">{{ $log->created_at->translatedFormat('d M Y, H:i') }}</p>
+                        <div class="min-w-0 flex-1 break-words">
+                            <p class="break-words text-[11px] font-semibold text-[#0f172a]">{{ $aksiLabel[$log->aksi] ?? \Illuminate\Support\Str::headline($log->aksi) }}</p>
+                            <p class="mt-0.5 break-words text-[10px] leading-relaxed text-[#64748b]">{{ $log->keterangan }}</p>
+                            <p class="mt-0.5 break-words text-[9px] font-medium text-[#94a3b8]">{{ $log->created_at->translatedFormat('d M Y, H:i') }}</p>
                         </div>
                     </div>
                 @empty

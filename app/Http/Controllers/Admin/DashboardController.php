@@ -15,6 +15,8 @@ class DashboardController extends Controller
 {
     public function index()
     {
+        Peminjaman::sinkronkanStatusWaktu();
+
         $stats = [
             'total' => Pc::count(),
             'tersedia' => Pc::where('status', 'tersedia')->count(),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mahasiswa;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
 use App\Models\Pc;
 use App\Models\Peminjaman;
 use App\Models\User;
@@ -20,18 +21,19 @@ class PeminjamanController extends Controller
 {
     public function index(Request $request)
     {
-        $filter = $request->input('filter', 'semua');
+        Peminjaman::sinkronkanStatusWaktu();
 
-        $query = Peminjaman::with(['pc', 'reviewer'])
-            ->where('user_id', Auth::id());
+        // Filter status kini ditangani dinamis oleh Alpine.js di sisi klien;
+        // parameter `status` (dan fallback `filter` lama) dipakai untuk
+        // menentukan tab aktif saat halaman pertama kali dirender/di-refresh.
+        $filter = $request->input('status', $request->input('filter', 'semua'));
 
-        if (in_array($filter, Peminjaman::STATUSES, true)) {
-            $query->where('status', $filter);
-        } else {
+        if (! in_array($filter, Peminjaman::STATUSES, true)) {
             $filter = 'semua';
         }
 
-        $peminjamans = $query
+        $peminjamans = Peminjaman::with(['pc', 'reviewer'])
+            ->where('user_id', Auth::id())
             ->orderByRaw("CASE WHEN status IN ('aktif', 'disetujui', 'menunggu') THEN 0 ELSE 1 END")
             ->latest()
             ->get();
@@ -45,6 +47,73 @@ class PeminjamanController extends Controller
         }
 
         return view('mahasiswa.peminjaman.index', compact('peminjamans', 'counts', 'filter'));
+    }
+
+    /**
+     * Endpoint ringan polling status peminjaman & notifikasi untuk layout mahasiswa.
+     */
+    public function checkStatus(): JsonResponse
+    {
+        Peminjaman::sinkronkanStatusWaktu();
+
+        $userId = Auth::id();
+        $sekarang = now(Peminjaman::ZONA_WAKTU);
+
+        $aktif = Peminjaman::with('pc')
+            ->where('user_id', $userId)
+            ->where('status', 'aktif')
+            ->orderBy('tanggal_pinjam')
+            ->orderBy('jam_selesai')
+            ->get()
+            ->map(function (Peminjaman $peminjaman) use ($sekarang) {
+                $sisaDetik = $peminjaman->waktuSelesaiCarbon()->getTimestamp() - $sekarang->getTimestamp();
+                $ambangDetik = $peminjaman->ambangPengingatMenit() * 60;
+                $kondisi = $sisaDetik <= 0
+                    ? 'terlambat'
+                    : ($sisaDetik <= $ambangDetik ? 'hampir_habis' : 'normal');
+
+                return [
+                    'id' => $peminjaman->id,
+                    'kode_booking' => $peminjaman->kode_booking,
+                    'nama_aset' => $peminjaman->pc->nama_perangkat ?? 'Aset laboratorium',
+                    'kode_aset' => $peminjaman->pc->kode_pc ?? '-',
+                    'status' => $peminjaman->status,
+                    'kondisi' => $kondisi,
+                    'jam_mulai' => substr((string) $peminjaman->jam_mulai, 0, 5),
+                    'jam_selesai' => substr((string) $peminjaman->jam_selesai, 0, 5),
+                    'waktu_mulai' => $peminjaman->waktuMulaiCarbon()->toIso8601String(),
+                    'waktu_selesai' => $peminjaman->waktuSelesaiCarbon()->toIso8601String(),
+                    'sisa_detik' => $sisaDetik,
+                    'ambang_pengingat_menit' => $peminjaman->ambangPengingatMenit(),
+                    'tautan' => route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                ];
+            })
+            ->values();
+
+        $pengingat = AppNotification::where('user_id', $userId)
+            ->where('judul', 'like', 'Waktu Peminjaman%')
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn (AppNotification $notification) => [
+                'id' => $notification->id,
+                'judul' => $notification->judul,
+                'pesan' => $notification->pesan,
+                'tipe' => $notification->tipe,
+                'tautan' => $notification->tautan,
+                'dibaca' => $notification->read_at !== null,
+                'created_at' => $notification->created_at?->toIso8601String(),
+            ])
+            ->values();
+
+        return response()->json([
+            'unread_count' => AppNotification::where('user_id', $userId)->unread()->count(),
+            'server_time' => $sekarang->toIso8601String(),
+            'server_timestamp' => $sekarang->getTimestamp(),
+            'aktif' => $aktif,
+            'pengingat' => $pengingat,
+            'pengingat_terbaru' => $pengingat->first(),
+        ]);
     }
 
     public function create(Request $request)
@@ -265,7 +334,7 @@ class PeminjamanController extends Controller
             if ($pc) {
                 $masihDipakai = Peminjaman::where('pc_id', $pc->id)
                     ->whereKeyNot($peminjaman->id)
-                    ->where('status', 'aktif')
+                    ->whereIn('status', ['aktif', 'disetujui'])
                     ->exists();
 
                 if (! $masihDipakai && $pc->status === 'dipinjam') {

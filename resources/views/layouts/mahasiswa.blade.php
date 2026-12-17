@@ -26,6 +26,9 @@
         .scrollbar-slim::-webkit-scrollbar-track { background: transparent; }
         .scrollbar-slim::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 999px; }
 
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+
         .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
     </style>
 </head>
@@ -47,6 +50,123 @@
     ];
 @endphp
 
+<script>
+    function smartlabSesiTimer(config) {
+        const data = config || {};
+        const serverTs = Number(data.server_ts) || Math.floor(Date.now() / 1000);
+
+        return {
+            status: data.status || 'menunggu',
+            mulaiTs: Number(data.mulai_ts) || 0,
+            selesaiTs: Number(data.selesai_ts) || 0,
+            durasiMenit: Number(data.durasi_menit) || 1,
+            ambangMenit: Number(data.ambang_menit) || 1,
+            jamMulai: data.jam_mulai || '',
+            jamSelesai: data.jam_selesai || '',
+            offsetDetik: serverTs - Math.floor(Date.now() / 1000),
+            nowTs: Math.floor(Date.now() / 1000),
+            timer: null,
+            notifiedHampir: false,
+            notifiedHabis: false,
+
+            init() {
+                this.tick();
+                this.timer = setInterval(() => this.tick(), 1000);
+            },
+
+            destroy() {
+                if (this.timer) {
+                    clearInterval(this.timer);
+                }
+            },
+
+            tick() {
+                this.nowTs = Math.floor(Date.now() / 1000) + this.offsetDetik;
+
+                if (this.status !== 'aktif') {
+                    return;
+                }
+
+                const sisa = this.sisaDetik;
+
+                if (sisa <= 0) {
+                    if (!this.notifiedHabis) {
+                        this.notifiedHabis = true;
+                        this.picuPemeriksaan();
+                    }
+                    return;
+                }
+
+                if (sisa <= this.ambangMenit * 60 && !this.notifiedHampir) {
+                    this.notifiedHampir = true;
+                    this.picuPemeriksaan();
+                }
+            },
+
+            picuPemeriksaan() {
+                window.dispatchEvent(new CustomEvent('smartlab:check-status', { detail: { force: true } }));
+            },
+
+            get sisaDetik() {
+                return this.selesaiTs - this.nowTs;
+            },
+
+            get sisaMulaiDetik() {
+                return this.mulaiTs - this.nowTs;
+            },
+
+            get kondisi() {
+                if (this.status === 'aktif') {
+                    if (this.sisaDetik <= 0) return 'terlambat';
+                    if (this.sisaDetik <= this.ambangMenit * 60) return 'hampir_habis';
+                    return 'normal';
+                }
+
+                if (this.status === 'disetujui') {
+                    return this.sisaMulaiDetik <= 0 ? 'siap' : 'menunggu_mulai';
+                }
+
+                return this.status;
+            },
+
+            formatDurasi(totalDetik) {
+                const detik = Math.max(0, Math.floor(Math.abs(Number(totalDetik) || 0)));
+                const jam = Math.floor(detik / 3600);
+                const menit = Math.floor((detik % 3600) / 60);
+                const sisa = detik % 60;
+                const dua = (n) => String(n).padStart(2, '0');
+
+                if (jam > 0) {
+                    return dua(jam) + ':' + dua(menit) + ':' + dua(sisa);
+                }
+
+                return dua(menit) + ':' + dua(sisa);
+            },
+
+            get sisaLabel() {
+                return this.formatDurasi(this.sisaDetik);
+            },
+
+            get sisaMulaiLabel() {
+                return this.formatDurasi(this.sisaMulaiDetik);
+            },
+
+            get badgeAktif() {
+                if (this.kondisi === 'terlambat') return 'Waktu Habis • Segera Selesaikan';
+                if (this.kondisi === 'hampir_habis') return 'Hampir Habis • Sisa ' + this.sisaLabel;
+                return 'Sedang Berlangsung';
+            },
+
+            get statusMulaiLabel() {
+                if (this.sisaMulaiDetik > 0) {
+                    return 'Akan aktif pada ' + this.jamMulai + ' WIB • Mulai dalam ' + this.sisaMulaiLabel;
+                }
+                return 'Akan aktif pada ' + this.jamMulai + ' WIB • Siap dimulai';
+            },
+        };
+    }
+</script>
+
 <div x-data="{
         confirmOpen: false,
         confirmTone: 'primary',
@@ -55,6 +175,82 @@
         confirmMessage: '',
         confirmLabel: 'Ya, Lanjutkan',
         confirmFormId: '',
+        notifUnread: {{ (int) ($navNotifikasi ?? 0) }},
+        notifToast: null,
+        notifLastSeenId: 0,
+        notifPollingTimer: null,
+
+        init() {
+            try {
+                const tersimpan = parseInt(sessionStorage.getItem('smartlab_notif_last_id') || '0', 10);
+                this.notifLastSeenId = isNaN(tersimpan) ? 0 : tersimpan;
+            } catch (e) {
+                this.notifLastSeenId = 0;
+            }
+
+            window.addEventListener('smartlab:check-status', (event) => {
+                this.pollNotifikasi(event && event.detail ? Boolean(event.detail.force) : false);
+            });
+
+            this.pollNotifikasi(false);
+            this.notifPollingTimer = setInterval(() => this.pollNotifikasi(false), 20000);
+        },
+
+        destroy() {
+            if (this.notifPollingTimer) {
+                clearInterval(this.notifPollingTimer);
+            }
+        },
+
+        async pollNotifikasi(force) {
+            try {
+                const response = await fetch(@js(route('mahasiswa.peminjaman.checkStatus')), {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const data = await response.json();
+
+                if (typeof data.unread_count === 'number') {
+                    this.notifUnread = data.unread_count;
+                }
+
+                const daftar = Array.isArray(data.pengingat) ? data.pengingat : [];
+
+                if (daftar.length > 0) {
+                    const terbaru = daftar[0];
+                    const id = Number(terbaru.id) || 0;
+
+                    if (id > 0 && id !== this.notifLastSeenId) {
+                        this.notifToast = {
+                            id: id,
+                            judul: terbaru.judul || 'Pengingat Peminjaman',
+                            pesan: terbaru.pesan || '',
+                            tautan: terbaru.tautan || @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif'])),
+                            tone: (terbaru.judul || '').indexOf('Hampir') !== -1 ? 'warning' : 'danger'
+                        };
+                        this.notifLastSeenId = id;
+
+                        try {
+                            sessionStorage.setItem('smartlab_notif_last_id', String(id));
+                        } catch (e) {}
+                    }
+                }
+            } catch (error) {
+                // Abaikan kegagalan jaringan sesaat; polling berikutnya mencoba lagi.
+            }
+        },
+
+        closeNotifToast() {
+            this.notifToast = null;
+        },
 
         openConfirm(detail) {
             const data = detail || {};
@@ -95,13 +291,10 @@
     <header class="sticky top-0 z-30 hidden border-b border-[#e2e8f0] bg-white/95 backdrop-blur lg:block">
         <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-6">
             <div class="flex items-center gap-4 xl:gap-8">
-                <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-2.5">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-[13px] font-extrabold text-white">
-                        SL
-                    </span>
-                    <span class="text-lg font-extrabold tracking-tight text-[#0f2e6b]">
-                        Smart<span class="text-[#1e40af]">Lab</span>
-                    </span>
+                <a href="{{ route('home') }}"
+                   class="flex shrink-0 items-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]/25"
+                   aria-label="SmartLab — Beranda">
+                    <x-smartlab-logo size="md" />
                 </a>
 
                 <nav class="flex items-center gap-0.5 xl:gap-1">
@@ -133,38 +326,24 @@
                     <svg class="h-[19px] w-[19px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-2.1a2 2 0 01-.35-1.13V10a6.25 6.25 0 10-12.5 0v3.77c0 .4-.12.79-.35 1.13L4 17h11zM9.5 20a2.6 2.6 0 005 0" />
                     </svg>
-                    @if (($navNotifikasi ?? 0) > 0)
-                        <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white">
-                            {{ $navNotifikasi > 9 ? '9+' : $navNotifikasi }}
-                        </span>
-                    @endif
+                    <span x-show="notifUnread > 0"
+                          x-cloak
+                          style="display: none;"
+                          class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white"
+                          x-text="notifUnread > 9 ? '9+' : notifUnread"></span>
                 </a>
 
-                <a href="{{ route('mahasiswa.profile') }}" class="flex items-center gap-2.5 rounded-full bg-[#f8fafc] py-1 pl-1 pr-1 transition hover:bg-[#f1f5f9] xl:pr-3">
-                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-[12px] font-extrabold text-white">
+                @php $profilAktif = request()->routeIs('mahasiswa.profile'); @endphp
+                <a href="{{ route('mahasiswa.profile') }}"
+                   class="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-1 transition duration-200 xl:pr-3 {{ $profilAktif ? 'bg-[#eff6ff] ring-1 ring-[#bfdbfe]' : 'bg-[#f8fafc] hover:bg-[#f1f5f9]' }}"
+                   @if ($profilAktif) aria-current="page" @endif
+                   aria-label="Profil {{ $user->name }}"
+                   title="Profil {{ $user->name }}">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#1e40af] text-[13px] font-extrabold text-white shadow-[0_4px_10px_rgba(30,64,175,0.28)]">
                         {{ $inisial }}
                     </span>
                     <span class="hidden max-w-[130px] truncate text-[12px] font-bold text-[#0f2e6b] xl:inline">{{ $user->name }}</span>
                 </a>
-
-                <form method="POST" action="{{ route('logout') }}" id="logout-desktop"
-                      @submit.prevent="$dispatch('open-confirm', {
-                          title: 'Keluar dari Sistem?',
-                          message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh pengajuan telah tersimpan.',
-                          confirmLabel: 'Ya, Keluar',
-                          tone: 'danger',
-                          icon: 'logout',
-                          formId: 'logout-desktop'
-                      })">
-                    @csrf
-                    <button type="submit"
-                            class="flex h-10 w-10 items-center justify-center rounded-full bg-[#fef2f2] text-[#b91c1c] transition hover:bg-red-100"
-                            aria-label="Keluar dari sistem">
-                        <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                        </svg>
-                    </button>
-                </form>
             </div>
         </div>
     </header>
@@ -172,7 +351,11 @@
     {{-- ================= Mobile Header ================= --}}
     <header class="sticky top-0 z-30 border-b border-[#e2e8f0]/80 bg-white/95 backdrop-blur lg:hidden">
         <div class="flex items-center gap-3 px-4 py-3">
-            <a href="{{ route('mahasiswa.profile') }}" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0f2e6b] to-[#1e40af] text-sm font-extrabold text-white">
+            {{-- Avatar inisial pengguna (bukan logo aplikasi) --}}
+            <a href="{{ route('mahasiswa.profile') }}"
+               class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1e40af] text-[15px] font-extrabold text-white shadow-[0_4px_10px_rgba(30,64,175,0.28)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]/30"
+               aria-label="Profil {{ $user->name }}"
+               title="{{ $user->name }}">
                 {{ $inisial }}
             </a>
 
@@ -186,41 +369,22 @@
             </div>
 
             <a href="{{ route('mahasiswa.notifications.index') }}"
-               class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#475569]"
+               class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#475569] transition hover:bg-slate-200"
                aria-label="Notifikasi">
                 <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-2.1a2 2 0 01-.35-1.13V10a6.25 6.25 0 10-12.5 0v3.77c0 .4-.12.79-.35 1.13L4 17h11zM9.5 20a2.6 2.6 0 005 0" />
                 </svg>
-                @if (($navNotifikasi ?? 0) > 0)
-                    <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white">
-                        {{ $navNotifikasi > 9 ? '9+' : $navNotifikasi }}
-                    </span>
-                @endif
+                <span x-show="notifUnread > 0"
+                      x-cloak
+                      style="display: none;"
+                      class="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#dc2626] px-1 text-[9px] font-bold text-white"
+                      x-text="notifUnread > 9 ? '9+' : notifUnread"></span>
             </a>
-
-            <form method="POST" action="{{ route('logout') }}" id="logout-mobile"
-                  @submit.prevent="$dispatch('open-confirm', {
-                      title: 'Keluar dari Sistem?',
-                      message: 'Sesi Anda saat ini akan diakhiri. Pastikan seluruh pengajuan telah tersimpan.',
-                      confirmLabel: 'Ya, Keluar',
-                      tone: 'danger',
-                      icon: 'logout',
-                      formId: 'logout-mobile'
-                  })">
-                @csrf
-                <button type="submit"
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fef2f2] text-[#b91c1c]"
-                        aria-label="Keluar dari sistem">
-                    <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                    </svg>
-                </button>
-            </form>
         </div>
     </header>
 
     {{-- ================= Konten ================= --}}
-    <main class="mx-auto w-full max-w-6xl px-4 pb-28 pt-4 md:px-6 md:pt-7 lg:pb-12">
+    <main class="mx-auto w-full max-w-6xl overflow-x-hidden px-4 pb-24 pt-4 md:px-6 md:pt-7 lg:pb-8">
         @if (session('success'))
             <div class="mb-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-[13px] font-medium text-emerald-700">
                 <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -252,6 +416,54 @@
 
         @yield('content')
     </main>
+
+    {{-- ================= Banner Peringatan Waktu Real-Time ================= --}}
+    <div x-show="notifToast"
+         x-cloak
+         style="display: none;"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 translate-y-2"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 translate-y-2"
+         class="fixed left-4 right-4 top-20 z-[65] sm:left-auto sm:right-5 sm:top-24 sm:w-[360px]"
+         role="alert"
+         aria-live="polite">
+        <div class="overflow-hidden rounded-2xl border bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
+             :class="notifToast && notifToast.tone === 'danger' ? 'border-red-200' : 'border-amber-200'">
+            <div class="flex items-start gap-3 p-3.5"
+                 :class="notifToast && notifToast.tone === 'danger' ? 'bg-red-50' : 'bg-amber-50'">
+                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                      :class="notifToast && notifToast.tone === 'danger' ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                </span>
+
+                <div class="min-w-0 flex-1">
+                    <p class="break-words text-[12px] font-extrabold text-[#0f172a]"
+                       x-text="notifToast ? notifToast.judul : ''"></p>
+                    <p class="mt-1 break-words text-[11px] leading-relaxed text-[#475569]"
+                       x-text="notifToast ? notifToast.pesan : ''"></p>
+                    <a href="{{ route('mahasiswa.peminjaman.index', ['status' => 'aktif']) }}"
+                       :href="notifToast && notifToast.tautan ? notifToast.tautan : @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif']))"
+                       class="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#1e40af] px-3 py-1.5 text-[10.5px] font-bold text-white transition hover:bg-[#1d4ed8]">
+                        Lihat Sesi Aktif
+                    </a>
+                </div>
+
+                <button type="button"
+                        @click="closeNotifToast()"
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/70 text-[#64748b] transition hover:bg-white"
+                        aria-label="Tutup pengingat">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
 
     {{-- ================= Floating Scan Button (Mobile) ================= --}}
     <a href="{{ route('mahasiswa.scan.index') }}"

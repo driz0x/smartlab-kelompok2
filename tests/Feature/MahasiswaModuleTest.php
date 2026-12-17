@@ -9,6 +9,7 @@ use App\Models\Peminjaman;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -82,6 +83,34 @@ class MahasiswaModuleTest extends TestCase
         $this->get(route('mahasiswa.laporan.index'))->assertOk();
         $this->get(route('mahasiswa.notifications.index'))->assertOk();
         $this->get(route('mahasiswa.profile'))->assertOk();
+    }
+
+    public function test_logout_hanya_ada_di_halaman_profil_dan_memakai_modal_konfirmasi(): void
+    {
+        $user = $this->mahasiswa();
+        $this->actingAs($user);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertDontSee('id="logout-desktop"', false)
+            ->assertDontSee('id="logout-mobile"', false)
+            ->assertDontSee('aria-label="Keluar dari sistem"', false)
+            ->assertDontSee('Keluar dari Sistem', false);
+
+        $this->get(route('mahasiswa.profile'))
+            ->assertOk()
+            ->assertSee('Keluar dari Sistem')
+            ->assertSee('id="logout-profil"', false)
+            ->assertSee('open-confirm', false)
+            ->assertSee('formId: \'logout-profil\'', false)
+            ->assertSee('x-cloak', false)
+            ->assertSee('style="display: none;"', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertDontSee('id="logout-desktop"', false)
+            ->assertDontSee('id="logout-mobile"', false)
+            ->assertDontSee('aria-label="Keluar dari sistem"', false)
+            ->assertDontSee('window.confirm', false)
+            ->assertDontSee('alert(', false);
     }
 
     public function test_laboran_tidak_dapat_mengakses_modul_mahasiswa(): void
@@ -215,6 +244,162 @@ class MahasiswaModuleTest extends TestCase
             'aksi' => 'selesaikan_peminjaman',
             'target_id' => $peminjaman->id,
         ]);
+    }
+
+    public function test_peminjaman_disetujui_otomatis_aktif_saat_jam_mulai_dan_tombol_selesai_tampil(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-001',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Pemrograman Web',
+            'status' => 'disetujui',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        try {
+            Carbon::setTestNow(Carbon::parse('2026-12-16 09:00:00', 'Asia/Jakarta'));
+
+            Peminjaman::sinkronkanStatusWaktu();
+
+            $peminjaman->refresh();
+
+            $this->assertSame('aktif', $peminjaman->status);
+            $this->assertSame('dipinjam', $pc->fresh()->status);
+
+            $this->assertDatabaseHas('notifications', [
+                'user_id' => $user->id,
+                'judul' => 'Sesi Peminjaman Dimulai',
+                'tautan' => route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+            ]);
+
+            $this->actingAs($user)
+                ->get(route('mahasiswa.peminjaman.index'))
+                ->assertOk()
+                ->assertSee('Selesaikan Sesi')
+                ->assertSee('smartlabSesiTimer', false);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_pengingat_hampir_habis_dan_waktu_habis_tidak_duplikat(): void
+    {
+        $user = $this->mahasiswa();
+        $laboran = $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-002',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '09:05',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Jaringan',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        try {
+            Carbon::setTestNow(Carbon::parse('2026-12-16 09:04:30', 'Asia/Jakarta'));
+
+            Peminjaman::sinkronkanStatusWaktu();
+            Peminjaman::sinkronkanStatusWaktu();
+
+            $this->assertSame(
+                1,
+                AppNotification::where('user_id', $user->id)
+                    ->where('judul', 'Waktu Peminjaman Hampir Habis')
+                    ->count()
+            );
+
+            $peminjaman->refresh();
+            $this->assertNotNull($peminjaman->pengingat_hampir_habis_at);
+            $this->assertNull($peminjaman->pengingat_habis_at);
+
+            Carbon::setTestNow(Carbon::parse('2026-12-16 09:06:00', 'Asia/Jakarta'));
+
+            Peminjaman::sinkronkanStatusWaktu();
+            Peminjaman::sinkronkanStatusWaktu();
+
+            $this->assertSame(
+                1,
+                AppNotification::where('user_id', $user->id)
+                    ->where('judul', 'Waktu Peminjaman Telah Berakhir')
+                    ->count()
+            );
+
+            $this->assertSame(
+                1,
+                AppNotification::where('user_id', $laboran->id)
+                    ->where('judul', 'Sesi Peminjaman Melewati Batas Waktu')
+                    ->count()
+            );
+
+            $peminjaman->refresh();
+            $this->assertNotNull($peminjaman->pengingat_habis_at);
+
+            $response = $this->actingAs($user)
+                ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+                ->assertOk()
+                ->assertJsonPath('aktif.0.kondisi', 'terlambat')
+                ->assertJsonPath('pengingat_terbaru.judul', 'Waktu Peminjaman Telah Berakhir');
+
+            $this->assertGreaterThanOrEqual(1, $response->json('unread_count'));
+            $this->assertLessThan(0, $response->json('aktif.0.sisa_detik'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_penyelesaian_sesi_melewati_jam_selesai_tetap_berhasil_dan_aset_tersedia(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-003',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        try {
+            Carbon::setTestNow(Carbon::parse('2026-12-16 12:00:00', 'Asia/Jakarta'));
+
+            $this->assertTrue($peminjaman->bisaDiselesaikan());
+
+            $this->actingAs($user)
+                ->post(route('mahasiswa.peminjaman.complete', $peminjaman))
+                ->assertRedirect();
+
+            $this->assertSame('selesai', $peminjaman->fresh()->status);
+            $this->assertSame('tersedia', $pc->fresh()->status);
+
+            $this->assertDatabaseHas('activity_logs', [
+                'aksi' => 'selesaikan_peminjaman',
+                'target_id' => $peminjaman->id,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_mahasiswa_tidak_dapat_membatalkan_peminjaman_milik_orang_lain(): void

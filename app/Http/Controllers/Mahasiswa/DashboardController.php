@@ -13,6 +13,8 @@ class DashboardController extends Controller
 {
     public function index()
     {
+        Peminjaman::sinkronkanStatusWaktu();
+
         $user = Auth::user();
 
         $ringkasan = [

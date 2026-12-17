@@ -49,6 +49,7 @@ Route::middleware(['auth', 'role:mahasiswa'])->group(function () {
 
     // Reservasi & riwayat peminjaman
     Route::get('/peminjaman', [MahasiswaPeminjamanController::class, 'index'])->name('mahasiswa.peminjaman.index');
+    Route::get('/peminjaman/cek-status', [MahasiswaPeminjamanController::class, 'checkStatus'])->name('mahasiswa.peminjaman.checkStatus');
     Route::get('/peminjaman/ajukan', [MahasiswaPeminjamanController::class, 'create'])->name('mahasiswa.peminjaman.create');
     Route::post('/peminjaman', [MahasiswaPeminjamanController::class, 'store'])->name('mahasiswa.peminjaman.store');
     Route::post('/peminjaman/{peminjaman}/batalkan', [MahasiswaPeminjamanController::class, 'cancel'])->name('mahasiswa.peminjaman.cancel');
@@ -81,6 +82,7 @@ Route::middleware(['auth', 'role:laboran'])->prefix('admin')->name('admin.')->gr
     Route::get('/peminjamans', [PeminjamanController::class, 'index'])->name('peminjamans.index');
     Route::post('/peminjamans/{peminjaman}/setujui', [PeminjamanController::class, 'approve'])->name('peminjamans.approve');
     Route::post('/peminjamans/{peminjaman}/tolak', [PeminjamanController::class, 'reject'])->name('peminjamans.reject');
+    Route::post('/peminjamans/{peminjaman}/selesai', [PeminjamanController::class, 'complete'])->name('peminjamans.complete');
 
     // Pemeliharaan / Laporan Kerusakan
     Route::get('/laporans', [LaporanController::class, 'index'])->name('laporans.index');

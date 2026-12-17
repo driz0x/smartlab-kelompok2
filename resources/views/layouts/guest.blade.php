@@ -5,26 +5,28 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Laravel') }}</title>
+        <title>{{ config('app.name', 'SmartLab') }}</title>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700,800&display=swap" rel="stylesheet" />
 
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans text-gray-900 antialiased">
-        <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100">
-            <div>
-                <a href="/">
-                    <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-                </a>
-            </div>
+    <body class="w-full overflow-x-hidden bg-[#f7f8fb] text-[#0f172a] antialiased" style="font-family: 'Plus Jakarta Sans', sans-serif;">
+        <div class="flex min-h-screen flex-col items-center justify-center px-4 py-8 sm:px-6">
+            <a href="/" class="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]/30">
+                <x-smartlab-logo size="md" stacked />
+            </a>
 
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
+            <div class="mt-6 w-full max-w-md overflow-hidden rounded-2xl border border-[#e2e8f0]/90 bg-white p-6 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.06),0_8px_10px_-6px_rgba(15,23,42,0.03)]">
                 {{ $slot }}
             </div>
+
+            <p class="mt-6 text-center text-[11px] text-[#94a3b8]">
+                © {{ now()->year }} SmartLab · Laboratorium Komputer
+            </p>
         </div>
     </body>
 </html>

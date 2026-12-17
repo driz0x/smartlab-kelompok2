@@ -11,6 +11,9 @@ export default {
 
     theme: {
         extend: {
+            screens: {
+                xs: '380px',
+            },
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
             },

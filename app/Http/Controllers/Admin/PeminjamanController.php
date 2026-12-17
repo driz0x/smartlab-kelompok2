@@ -16,6 +16,8 @@ class PeminjamanController extends Controller
 {
     public function index(Request $request)
     {
+        Peminjaman::sinkronkanStatusWaktu();
+
         $status = $request->input('status', 'menunggu');
 
         $query = Peminjaman::with(['user', 'pc', 'reviewer']);
@@ -95,8 +97,11 @@ class PeminjamanController extends Controller
                 ]);
             }
 
+            $langsungAktif = now(Peminjaman::ZONA_WAKTU)
+                ->greaterThanOrEqualTo($peminjaman->waktuMulaiCarbon());
+
             $peminjaman->update([
-                'status' => 'disetujui',
+                'status' => $langsungAktif ? 'aktif' : 'disetujui',
                 'reviewed_by' => Auth::id(),
                 'reviewed_at' => now(),
                 'alasan_penolakan' => null,
@@ -104,14 +109,25 @@ class PeminjamanController extends Controller
 
             $pc->update(['status' => 'dipinjam']);
 
-            Notifier::send(
-                $peminjaman->user_id,
-                'Peminjaman Disetujui',
-                "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui. "
-                    .'Silakan ambil perangkat sesuai jadwal yang diajukan.',
-                'persetujuan',
-                route('home'),
-            );
+            if ($langsungAktif) {
+                Notifier::send(
+                    $peminjaman->user_id,
+                    'Sesi Peminjaman Dimulai',
+                    "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui dan sesi peminjaman langsung aktif. "
+                        .'Aset siap digunakan hingga pukul '.$peminjaman->waktuSelesaiCarbon()->format('H:i').' WIB.',
+                    'peminjaman',
+                    route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                );
+            } else {
+                Notifier::send(
+                    $peminjaman->user_id,
+                    'Peminjaman Disetujui',
+                    "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui. "
+                        .'Silakan ambil perangkat sesuai jadwal yang diajukan.',
+                    'persetujuan',
+                    route('home'),
+                );
+            }
 
             ActivityLogger::record(
                 'setujui_peminjaman',
@@ -122,6 +138,53 @@ class PeminjamanController extends Controller
         });
 
         return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil disetujui.");
+    }
+
+    /**
+     * Tandai selesai sesi peminjaman aktif oleh laboran (cadangan bila mahasiswa lupa).
+     */
+    public function complete(Peminjaman $peminjaman)
+    {
+        if ($peminjaman->status !== 'aktif') {
+            return back()->with('error', 'Hanya peminjaman berstatus aktif yang dapat ditandai selesai.');
+        }
+
+        DB::transaction(function () use ($peminjaman) {
+            $peminjaman->loadMissing(['pc', 'user']);
+
+            $peminjaman->update(['status' => 'selesai']);
+
+            $pc = Pc::whereKey($peminjaman->pc_id)->lockForUpdate()->first();
+            $kodeAset = $pc->kode_pc ?? 'aset';
+
+            if ($pc) {
+                $masihDipakai = Peminjaman::where('pc_id', $pc->id)
+                    ->whereKeyNot($peminjaman->id)
+                    ->whereIn('status', ['aktif', 'disetujui'])
+                    ->exists();
+
+                if (! $masihDipakai && $pc->status === 'dipinjam') {
+                    $pc->update(['status' => 'tersedia']);
+                }
+            }
+
+            ActivityLogger::record(
+                'selesaikan_peminjaman',
+                Peminjaman::class,
+                $peminjaman->id,
+                "Laboran menandai selesai sesi peminjaman {$peminjaman->kode_booking} untuk aset {$kodeAset}.",
+            );
+
+            Notifier::send(
+                $peminjaman->user_id,
+                'Sesi Peminjaman Selesai',
+                "Sesi peminjaman {$peminjaman->kode_booking} untuk aset {$kodeAset} telah ditandai selesai oleh laboran. Terima kasih telah mengembalikan perangkat.",
+                'peminjaman',
+                route('mahasiswa.peminjaman.index'),
+            );
+        });
+
+        return back()->with('success', "Sesi peminjaman {$peminjaman->kode_booking} berhasil ditandai selesai.");
     }
 
     public function reject(Request $request, Peminjaman $peminjaman)

@@ -11,7 +11,7 @@
     $item = $gaya[$status] ?? ['label' => ucfirst((string) $status), 'class' => 'bg-slate-100 text-slate-600', 'dot' => 'bg-slate-400'];
 @endphp
 
-<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold {{ $item['class'] }}">
+<span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold {{ $item['class'] }}">
     <span class="h-1.5 w-1.5 rounded-full {{ $item['dot'] }}"></span>
     {{ $item['label'] }}
 </span>
