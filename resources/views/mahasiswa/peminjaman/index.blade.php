@@ -1,4 +1,4 @@
-@extends('layouts.mahasiswa')
+﻿@extends('layouts.mahasiswa')
 
 @section('title', 'Peminjaman Saya')
 
@@ -141,30 +141,30 @@
                             </div>
                         </div>
 
-                        <div class="order-first flex flex-col items-start gap-1.5 self-start sm:order-none sm:ml-auto sm:shrink-0 sm:items-end">
+                        <div class="order-first flex min-w-0 max-w-full flex-col items-start gap-1.5 self-start sm:order-none sm:ml-auto sm:shrink-0 sm:items-end">
                             @if ($peminjaman->status === 'aktif')
                                 <span x-show="status === 'aktif'"
                                       x-cloak
                                       style="display: none;"
-                                      class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                      class="inline-flex max-w-full min-w-0 shrink items-center gap-1.5 whitespace-normal break-words rounded-full px-2.5 py-1 text-left text-[10px] font-bold leading-snug sm:shrink-0"
                                       :class="kondisi === 'terlambat' ? 'bg-[#fef2f2] text-[#b91c1c]' : (kondisi === 'hampir_habis' ? 'bg-[#fffbeb] text-[#b45309] animate-pulse' : 'bg-[#ecfdf5] text-[#047857]')">
-                                    <span class="h-1.5 w-1.5 rounded-full"
+                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full"
                                           :class="kondisi === 'terlambat' ? 'bg-[#dc2626]' : (kondisi === 'hampir_habis' ? 'bg-[#f59e0b]' : 'bg-[#10b981]')"></span>
-                                    <span x-text="badgeAktif"></span>
+                                    <span class="min-w-0 break-words" x-text="badgeAktif"></span>
                                 </span>
                                 <p x-show="kondisi !== 'terlambat'"
                                    x-cloak
                                    style="display: none;"
-                                   class="text-[10px] font-semibold text-[#64748b]">
+                                   class="break-words text-[10px] font-semibold text-[#64748b]">
                                     Sisa waktu
                                     <span class="font-mono text-[11px] font-bold text-[#0f172a]" x-text="sisaLabel"></span>
                                 </p>
                             @elseif ($peminjaman->status === 'disetujui')
                                 @include('mahasiswa.partials.status-peminjaman', ['status' => $peminjaman->status])
-                                <p class="max-w-[210px] text-right text-[10px] font-semibold leading-snug text-[#1e40af]" x-text="statusMulaiLabel"></p>
+                                <p class="w-full max-w-full whitespace-normal break-words text-left text-[10px] font-semibold leading-snug text-[#1e40af] sm:max-w-[210px] sm:text-right" x-text="statusMulaiLabel"></p>
                             @elseif ($peminjaman->status === 'menunggu')
                                 @include('mahasiswa.partials.status-peminjaman', ['status' => $peminjaman->status])
-                                <p class="max-w-[180px] text-right text-[10px] font-medium leading-snug text-[#b45309]">Menunggu verifikasi laboran</p>
+                                <p class="w-full max-w-full whitespace-normal break-words text-left text-[10px] font-medium leading-snug text-[#b45309] sm:max-w-[180px] sm:text-right">Menunggu verifikasi laboran</p>
                             @else
                                 @include('mahasiswa.partials.status-peminjaman', ['status' => $peminjaman->status])
                             @endif
@@ -218,13 +218,13 @@
                     </div>
 
                     @if ($peminjaman->status === 'aktif')
-                        <div class="mt-2.5 space-y-2">
+                        <div class="mt-2.5 min-w-0 space-y-2">
                             <div x-show="kondisi === 'hampir_habis'"
                                  x-cloak
                                  style="display: none;"
-                                 class="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2">
-                                <p class="text-[10px] font-bold text-amber-700">Waktu Peminjaman Hampir Habis</p>
-                                <p class="mt-0.5 break-words text-[10.5px] leading-relaxed text-amber-800">
+                                 class="w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2">
+                                <p class="break-words text-[10px] font-bold text-amber-700">Waktu Peminjaman Hampir Habis</p>
+                                <p class="mt-0.5 w-full max-w-full min-w-0 break-words whitespace-normal text-[10.5px] leading-relaxed text-amber-800">
                                     Sesi berakhir pukul {{ substr($peminjaman->jam_selesai, 0, 5) }} WIB. Sisa
                                     <span class="font-bold" x-text="sisaLabel"></span>. Segera siapkan pengembalian aset.
                                 </p>
@@ -232,9 +232,9 @@
                             <div x-show="kondisi === 'terlambat'"
                                  x-cloak
                                  style="display: none;"
-                                 class="rounded-[10px] border border-red-200 bg-red-50 px-3 py-2">
-                                <p class="text-[10px] font-bold text-red-700">Waktu Peminjaman Telah Berakhir</p>
-                                <p class="mt-0.5 break-words text-[10.5px] leading-relaxed text-red-800">
+                                 class="w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-red-200 bg-red-50 px-3 py-2">
+                                <p class="break-words text-[10px] font-bold text-red-700">Waktu Peminjaman Telah Berakhir</p>
+                                <p class="mt-0.5 w-full max-w-full min-w-0 break-words whitespace-normal text-[10.5px] leading-relaxed text-red-800">
                                     Sesi melewati batas pukul {{ substr($peminjaman->jam_selesai, 0, 5) }} WIB. Segera kembalikan aset dan tekan tombol
                                     <span class="font-bold">Selesaikan Sesi</span>.
                                 </p>
@@ -243,7 +243,7 @@
                     @endif
 
                     @if ($peminjaman->status === 'ditolak' && $peminjaman->alasan_penolakan)
-                        <div class="mt-2.5 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2">
+                        <div class="mt-2.5 w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2">
                             <p class="text-[9px] font-bold uppercase tracking-wide text-[#b91c1c]">Alasan Penolakan</p>
                             <p class="mt-0.5 break-words text-[10.5px] leading-relaxed text-[#7f1d1d]">{{ $peminjaman->alasan_penolakan }}</p>
                             @if ($peminjaman->reviewer || $peminjaman->reviewed_at)
@@ -258,7 +258,7 @@
                             @endif
                         </div>
                     @elseif ($peminjaman->status === 'disetujui')
-                        <div class="mt-2.5 rounded-[10px] border border-[#dbeafe] bg-[#eff6ff] px-3 py-2">
+                        <div class="mt-2.5 w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-[#dbeafe] bg-[#eff6ff] px-3 py-2">
                             <p class="text-[9px] font-bold uppercase tracking-wide text-[#1e40af]">Catatan Laboran</p>
                             <p class="mt-0.5 break-words text-[10.5px] leading-relaxed text-[#1e3a8a]">
                                 Pengajuan telah disetujui{{ $peminjaman->reviewer ? ' oleh '.$peminjaman->reviewer->name : '' }}{{ $peminjaman->reviewed_at ? ' pada '.$peminjaman->reviewed_at->translatedFormat('d M Y') : '' }}. Silakan gunakan aset sesuai jadwal yang diajukan.
@@ -266,8 +266,8 @@
                         </div>
                     @endif
 
-                    <div class="mt-3 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-                        <span class="inline-flex min-w-0 items-start gap-1 break-words text-[9px] font-medium text-[#94a3b8]">
+                    <div class="mt-3 flex min-w-0 flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                        <span class="inline-flex min-w-0 max-w-full items-start gap-1 break-words whitespace-normal text-[9px] font-medium text-[#94a3b8]">
                             <svg class="mt-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 12l4 4L19 6" />
                             </svg>
@@ -275,7 +275,7 @@
                         </span>
 
                         @if ($jumlahAksi > 0)
-                            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+                            <div class="flex w-full min-w-0 max-w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
                                 @if ($peminjaman->bisaDibatalkan())
                                     <form action="{{ route('mahasiswa.peminjaman.cancel', $peminjaman) }}" method="POST"
                                           id="batalkan-{{ $peminjaman->id }}"

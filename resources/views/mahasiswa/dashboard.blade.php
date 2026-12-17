@@ -1,4 +1,4 @@
-@extends('layouts.mahasiswa')
+﻿@extends('layouts.mahasiswa')
 
 @section('title', 'Beranda')
 
@@ -52,18 +52,18 @@
     ];
 @endphp
 
-<div class="space-y-4">
+<div class="w-full max-w-full space-y-4 overflow-x-hidden">
 
     <!-- Sapaan (Desktop) -->
-    <section class="relative hidden overflow-hidden rounded-[20px] bg-gradient-to-r from-[#0f2e6b] to-[#1e40af] p-6 text-white shadow-[0px_10px_28px_rgba(15,46,107,0.22)] lg:block">
+    <section class="relative hidden w-full max-w-full overflow-hidden rounded-[20px] bg-gradient-to-r from-[#0f2e6b] to-[#1e40af] p-6 text-white shadow-[0px_10px_28px_rgba(15,46,107,0.22)] lg:block">
         <div class="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl"></div>
         <div class="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-[#60a5fa]/20 blur-2xl"></div>
 
-        <div class="relative flex items-end justify-between gap-6">
-            <div>
-                <p class="font-mono-label text-[10px] font-bold uppercase text-[#bfdbfe]">Panel Mahasiswa</p>
-                <h1 class="mt-1.5 text-2xl font-extrabold leading-tight">Halo, {{ $user->name }} 👋</h1>
-                <p class="mt-1.5 max-w-xl text-[13px] leading-relaxed text-[#dbeafe]">
+        <div class="relative flex min-w-0 flex-wrap items-end justify-between gap-6">
+            <div class="min-w-0 flex-1">
+                <p class="break-words font-mono-label text-[10px] font-bold uppercase text-[#bfdbfe]">Panel Mahasiswa</p>
+                <h1 class="mt-1.5 break-words text-2xl font-extrabold leading-tight">Halo, {{ $user->name }} 👋</h1>
+                <p class="mt-1.5 max-w-xl break-words text-[13px] leading-relaxed text-[#dbeafe]">
                     @if ($ringkasan['aktif'] > 0 || $ringkasan['menunggu'] > 0)
                         Anda memiliki <span class="font-bold text-white">{{ $ringkasan['aktif'] }}</span> peminjaman aktif dan
                         <span class="font-bold text-white">{{ $ringkasan['menunggu'] }}</span> pengajuan menunggu persetujuan laboran.
@@ -88,11 +88,11 @@
     </section>
 
     <!-- Pintasan Cepat -->
-    <section class="grid grid-cols-3 gap-2.5">
+    <section class="grid w-full max-w-full grid-cols-3 gap-2 sm:gap-2.5">
         @foreach ($pintasan as $aksi)
             <a href="{{ $aksi['route'] }}"
                @if (! empty($aksi['modal'])) onclick="event.preventDefault(); smartlabBukaPeminjaman();" @endif
-               class="flex flex-col items-start gap-2 rounded-[16px] p-3 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914] {{ $aksi['style'] }}">
+               class="flex min-w-0 flex-col items-start gap-2 rounded-[16px] p-2.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914] sm:p-3 {{ $aksi['style'] }}">
                 <span class="flex h-8 w-8 items-center justify-center rounded-[10px] {{ $aksi['icon'] === 'plus' ? 'bg-white/15' : 'bg-[#eff6ff]' }}">
                     @if ($aksi['icon'] === 'plus')
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" /></svg>
@@ -107,28 +107,28 @@
                         </svg>
                     @endif
                 </span>
-                <span class="leading-tight">
-                    <span class="block text-[12px] font-bold">{{ $aksi['label'] }}</span>
-                    <span class="block text-[10px] {{ $aksi['icon'] === 'plus' ? 'text-[#bfdbfe]' : 'text-[#94a3b8]' }}">{{ $aksi['desc'] }}</span>
+                <span class="min-w-0 leading-tight">
+                    <span class="block break-words text-[11.5px] font-bold sm:text-[12px]">{{ $aksi['label'] }}</span>
+                    <span class="block break-words text-[10px] {{ $aksi['icon'] === 'plus' ? 'text-[#bfdbfe]' : 'text-[#94a3b8]' }}">{{ $aksi['desc'] }}</span>
                 </span>
             </a>
         @endforeach
     </section>
 
     <!-- Ringkasan -->
-    <section>
-        <div class="mb-2 flex items-center justify-between">
-            <p class="font-mono-label text-[10px] font-bold uppercase text-[#64748b]">Ringkasan Aset TI</p>
-            <p class="text-[11px] font-medium text-[#94a3b8]">Data hari ini</p>
+    <section class="w-full max-w-full min-w-0">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-1">
+            <p class="min-w-0 break-words font-mono-label text-[10px] font-bold uppercase text-[#64748b]">Ringkasan Aset TI</p>
+            <p class="shrink-0 text-[11px] font-medium text-[#94a3b8]">Data hari ini</p>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
             @foreach ($kartu as $item)
                 <a href="{{ $item['route'] }}"
-                   class="flex flex-col gap-2 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
-                    <div class="flex items-start justify-between">
-                        <p class="text-[11px] font-semibold leading-snug text-[#475569]">{{ $item['label'] }}</p>
-                        <span class="flex h-7 w-7 items-center justify-center rounded-[8px] {{ $item['bg'] }} {{ $item['text'] }}">
+                   class="flex min-w-0 max-w-full flex-col gap-2 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:shadow-[0px_8px_20px_0px_#0f172914]">
+                    <div class="flex min-w-0 items-start justify-between gap-2">
+                        <p class="min-w-0 flex-1 break-words text-[11px] font-semibold leading-snug text-[#475569]">{{ $item['label'] }}</p>
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] {{ $item['bg'] }} {{ $item['text'] }}">
                             @if ($item['icon'] === 'monitor')
                                 <svg class="h-[15px] w-[15px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" /><path stroke-linecap="round" d="M9 20h6M12 16v4" /></svg>
                             @elseif ($item['icon'] === 'clock')
@@ -141,25 +141,25 @@
                         </span>
                     </div>
 
-                    <p class="text-[26px] font-extrabold leading-none tracking-tight text-[#0f172a]">{{ $item['value'] }}</p>
-                    <p class="text-[10px] leading-tight text-[#94a3b8]">{{ $item['ket'] }}</p>
+                    <p class="break-words text-[26px] font-extrabold leading-none tracking-tight text-[#0f172a]">{{ $item['value'] }}</p>
+                    <p class="break-words text-[10px] leading-tight text-[#94a3b8]">{{ $item['ket'] }}</p>
                 </a>
             @endforeach
         </div>
     </section>
 
     <!-- Peminjaman Aktif & Laporan -->
-    <section class="grid gap-4 lg:grid-cols-5">
-        <div class="lg:col-span-3">
-            <div class="mb-2 flex items-center justify-between">
-                <div>
-                    <h2 class="text-sm font-bold text-[#0f172a]">Peminjaman Aktif</h2>
-                    <p class="text-[10px] text-[#94a3b8]">Aset laboratorium yang sedang Anda gunakan</p>
+    <section class="grid w-full max-w-full min-w-0 gap-4 lg:grid-cols-5">
+        <div class="min-w-0 lg:col-span-3">
+            <div class="mb-2 flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                    <h2 class="break-words text-sm font-bold text-[#0f172a]">Peminjaman Aktif</h2>
+                    <p class="break-words text-[10px] text-[#94a3b8]">Aset laboratorium yang sedang Anda gunakan</p>
                 </div>
-                <a href="{{ route('mahasiswa.peminjaman.index') }}" class="text-[11px] font-bold text-[#1e40af] hover:underline">Lihat Riwayat</a>
+                <a href="{{ route('mahasiswa.peminjaman.index') }}" class="shrink-0 text-[11px] font-bold text-[#1e40af] hover:underline">Lihat Riwayat</a>
             </div>
 
-            <div class="space-y-2.5">
+            <div class="min-w-0 space-y-2.5">
                 @forelse ($peminjamanAktif as $item)
                     @php
                         $timerConfig = [
@@ -175,8 +175,8 @@
                     @endphp
 
                     <article x-data="smartlabSesiTimer(@js($timerConfig))"
-                             class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
-                        <div class="flex items-start gap-3">
+                             class="w-full max-w-full min-w-0 rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
+                        <div class="flex min-w-0 items-start gap-3">
                             <div class="h-11 w-16 shrink-0 overflow-hidden rounded-[12px] bg-[#eff6ff]">
                                 <img src="{{ $item->pc?->gambar_url ?? asset(\App\Models\Pc::gambarDefault(null)) }}"
                                      alt="Foto {{ $item->pc->nama_perangkat ?? 'aset laboratorium' }}"
@@ -184,33 +184,35 @@
                             </div>
 
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-[10px] font-bold text-[#1e40af]">{{ $item->pc->kode_pc ?? 'ASET' }}</p>
-                                <p class="truncate text-[13px] font-bold text-[#0f172a]">{{ $item->pc->nama_perangkat ?? 'Aset dihapus' }}</p>
-                                <p class="truncate text-[10px] text-[#94a3b8]">
+                                <p class="break-words text-[10px] font-bold leading-snug text-[#1e40af]">{{ $item->pc->kode_pc ?? 'ASET' }}</p>
+                                <p class="break-words text-[13px] font-bold leading-snug text-[#0f172a]">{{ $item->pc->nama_perangkat ?? 'Aset dihapus' }}</p>
+                                <p class="break-words text-[10px] leading-snug text-[#94a3b8]">
                                     {{ $item->pc?->lokasi_label ?? '-' }}
                                 </p>
                             </div>
+                        </div>
 
-                            <div class="flex shrink-0 flex-col items-end gap-1.5">
+                        <div class="mt-2.5 flex min-w-0 flex-wrap items-start justify-between gap-x-2 gap-y-1.5 border-t border-[#f1f5f9] pt-2.5 sm:border-t-0 sm:pt-0">
+                            <div class="flex min-w-0 max-w-full flex-1 flex-col items-start gap-1.5">
                                 @if ($item->status === 'aktif')
                                     <span x-show="status === 'aktif'"
                                           x-cloak
                                           style="display: none;"
-                                          class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                          class="inline-flex max-w-full min-w-0 shrink items-center gap-1.5 whitespace-normal break-words rounded-full px-2.5 py-1 text-left text-[10px] font-bold leading-snug"
                                           :class="kondisi === 'terlambat' ? 'bg-[#fef2f2] text-[#b91c1c]' : (kondisi === 'hampir_habis' ? 'bg-[#fffbeb] text-[#b45309] animate-pulse' : 'bg-[#ecfdf5] text-[#047857]')">
-                                        <span class="h-1.5 w-1.5 rounded-full"
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full"
                                               :class="kondisi === 'terlambat' ? 'bg-[#dc2626]' : (kondisi === 'hampir_habis' ? 'bg-[#f59e0b]' : 'bg-[#10b981]')"></span>
-                                        <span x-text="badgeAktif"></span>
+                                        <span class="min-w-0 break-words" x-text="badgeAktif"></span>
                                     </span>
                                     <p x-show="kondisi !== 'terlambat'"
                                        x-cloak
                                        style="display: none;"
-                                       class="text-[10px] font-semibold text-[#64748b]">
+                                       class="break-words text-[10px] font-semibold text-[#64748b]">
                                         Sisa <span class="font-mono font-bold text-[#0f172a]" x-text="sisaLabel"></span>
                                     </p>
                                 @else
                                     @include('mahasiswa.partials.status-peminjaman', ['status' => $item->status])
-                                    <p class="max-w-[190px] text-right text-[10px] font-semibold leading-snug text-[#1e40af]" x-text="statusMulaiLabel"></p>
+                                    <p class="w-full max-w-full whitespace-normal break-words text-left text-[10px] font-semibold leading-snug text-[#1e40af]" x-text="statusMulaiLabel"></p>
                                 @endif
                             </div>
                         </div>
@@ -219,30 +221,32 @@
                             <div x-show="kondisi === 'hampir_habis'"
                                  x-cloak
                                  style="display: none;"
-                                 class="mt-2.5 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2">
-                                <p class="text-[10px] font-bold text-amber-700">Waktu Peminjaman Hampir Habis</p>
-                                <p class="mt-0.5 text-[10.5px] leading-relaxed text-amber-800">
+                                 class="mt-2.5 w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2">
+                                <p class="break-words text-[10px] font-bold text-amber-700">Waktu Peminjaman Hampir Habis</p>
+                                <p class="mt-0.5 w-full max-w-full min-w-0 break-words whitespace-normal text-[10.5px] leading-relaxed text-amber-800">
                                     Sisa <span class="font-bold" x-text="sisaLabel"></span> menuju pukul {{ substr($item->jam_selesai, 0, 5) }} WIB. Segera siapkan pengembalian aset.
                                 </p>
                             </div>
                             <div x-show="kondisi === 'terlambat'"
                                  x-cloak
                                  style="display: none;"
-                                 class="mt-2.5 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2">
-                                <p class="text-[10px] font-bold text-red-700">Waktu Peminjaman Telah Berakhir</p>
-                                <p class="mt-0.5 text-[10.5px] leading-relaxed text-red-800">
-                                    Sesi melewati batas pukul {{ substr($item->jam_selesai, 0, 5) }} WIB. Segera kembalikan aset dan tekan Selesaikan Sesi.
+                                 class="mt-2.5 w-full max-w-full min-w-0 break-words whitespace-normal rounded-[10px] border border-red-200 bg-red-50 px-3 py-2">
+                                <p class="break-words text-[10px] font-bold text-red-700">Waktu Peminjaman Telah Berakhir</p>
+                                <p class="mt-0.5 w-full max-w-full min-w-0 break-words whitespace-normal text-[10.5px] leading-relaxed text-red-800">
+                                    Sesi melewati batas pukul {{ substr($item->jam_selesai, 0, 5) }} WIB. Segera kembalikan aset dan tekan tombol Selesaikan Sesi.
                                 </p>
                             </div>
                         @endif
 
-                        <div class="mt-3 flex items-center justify-between gap-2 border-t border-[#f1f5f9] pt-2.5">
-                            <p class="flex items-center gap-1.5 text-[11px] font-medium text-[#64748b]">
-                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path stroke-linecap="round" d="M12 7.5V12l3 2" /></svg>
-                                {{ $item->tanggal_pinjam->translatedFormat('d M Y') }} &bull;
-                                {{ substr($item->jam_mulai, 0, 5) }}–{{ substr($item->jam_selesai, 0, 5) }} WIB
+                        <div class="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-[#f1f5f9] pt-2.5">
+                            <p class="flex min-w-0 flex-1 items-start gap-1.5 break-words text-[11px] font-medium text-[#64748b]">
+                                <svg class="mt-0.5 h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path stroke-linecap="round" d="M12 7.5V12l3 2" /></svg>
+                                <span class="min-w-0 break-words">
+                                    {{ $item->tanggal_pinjam->translatedFormat('d M Y') }} &bull;
+                                    {{ substr($item->jam_mulai, 0, 5) }}–{{ substr($item->jam_selesai, 0, 5) }} WIB
+                                </span>
                             </p>
-                            <span class="shrink-0 rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">{{ $item->kode_booking }}</span>
+                            <span class="max-w-full shrink-0 truncate rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">{{ $item->kode_booking }}</span>
                         </div>
                     </article>
                 @empty
@@ -258,21 +262,21 @@
             </div>
         </div>
 
-        <div class="lg:col-span-2">
-            <div class="mb-2 flex items-center justify-between">
-                <h2 class="text-sm font-bold text-[#0f172a]">Laporan Kerusakan</h2>
-                <a href="{{ route('mahasiswa.laporan.index') }}" class="text-[11px] font-bold text-[#1e40af] hover:underline">Kelola</a>
+        <div class="min-w-0 lg:col-span-2">
+            <div class="mb-2 flex items-start justify-between gap-2">
+                <h2 class="min-w-0 break-words text-sm font-bold text-[#0f172a]">Laporan Kerusakan</h2>
+                <a href="{{ route('mahasiswa.laporan.index') }}" class="shrink-0 text-[11px] font-bold text-[#1e40af] hover:underline">Kelola</a>
             </div>
 
-            <div class="space-y-2.5">
+            <div class="min-w-0 space-y-2.5">
                 @forelse ($laporanTerbaru as $laporan)
-                    <article class="rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
-                        <div class="flex items-start justify-between gap-2">
-                            <p class="text-[12px] font-bold text-[#0f172a]">{{ $laporan->kategori_masalah }}</p>
+                    <article class="w-full max-w-full min-w-0 rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
+                        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                            <p class="min-w-0 flex-1 break-words text-[12px] font-bold text-[#0f172a]">{{ $laporan->kategori_masalah }}</p>
                             @include('mahasiswa.partials.status-laporan', ['status' => $laporan->status])
                         </div>
-                        <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#64748b]">{{ $laporan->deskripsi }}</p>
-                        <p class="mt-2 text-[10px] font-medium text-[#94a3b8]">
+                        <p class="mt-1 line-clamp-2 break-words text-[11px] leading-relaxed text-[#64748b]">{{ $laporan->deskripsi }}</p>
+                        <p class="mt-2 break-words text-[10px] font-medium text-[#94a3b8]">
                             {{ $laporan->pc->kode_pc ?? 'Aset dihapus' }} &bull; {{ $laporan->created_at->translatedFormat('d M Y') }}
                         </p>
                     </article>
@@ -287,15 +291,15 @@
     </section>
 
     <!-- Aktivitas Peminjaman Terbaru -->
-    <section class="rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f]">
-        <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-[#0f172a]">Aktivitas Peminjaman Terbaru</h2>
-            <a href="{{ route('mahasiswa.peminjaman.index') }}" class="text-[11px] font-bold text-[#1e40af] hover:underline">Semua</a>
+    <section class="w-full max-w-full min-w-0 overflow-hidden rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f]">
+        <div class="mb-3 flex items-start justify-between gap-2">
+            <h2 class="min-w-0 break-words text-sm font-bold text-[#0f172a]">Aktivitas Peminjaman Terbaru</h2>
+            <a href="{{ route('mahasiswa.peminjaman.index') }}" class="shrink-0 text-[11px] font-bold text-[#1e40af] hover:underline">Semua</a>
         </div>
 
-        <div class="divide-y divide-[#f1f5f9]">
+        <div class="min-w-0 divide-y divide-[#f1f5f9]">
             @forelse ($peminjamanTerbaru as $item)
-                <div class="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                <div class="flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                     <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[10px] font-extrabold text-[#475569]">
                         {{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($item->pc->kode_pc ?? 'AS', 0, 2)) }}
                     </span>

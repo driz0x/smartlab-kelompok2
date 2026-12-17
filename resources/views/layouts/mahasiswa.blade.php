@@ -284,6 +284,7 @@
             }
         }
      }"
+     class="w-full max-w-full overflow-x-hidden"
      @keydown.escape.window="closeConfirm()"
      @open-confirm.window="openConfirm($event.detail)">
 
@@ -384,7 +385,7 @@
     </header>
 
     {{-- ================= Konten ================= --}}
-    <main class="mx-auto w-full max-w-6xl overflow-x-hidden px-4 pb-24 pt-4 md:px-6 md:pt-7 lg:pb-8">
+    <main class="mx-auto w-full max-w-full overflow-x-hidden px-4 pb-36 pt-4 md:px-6 md:pt-7 lg:max-w-6xl lg:pb-8">
         @if (session('success'))
             <div class="mb-4 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-[13px] font-medium text-emerald-700">
                 <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -427,12 +428,12 @@
          x-transition:leave="transition ease-in duration-150"
          x-transition:leave-start="opacity-100 translate-y-0"
          x-transition:leave-end="opacity-0 translate-y-2"
-         class="fixed left-4 right-4 top-20 z-[65] sm:left-auto sm:right-5 sm:top-24 sm:w-[360px]"
+         class="fixed left-3 right-3 top-20 z-[65] max-w-[calc(100vw-1.5rem)] sm:left-auto sm:right-5 sm:top-24 sm:w-[360px] sm:max-w-[360px]"
          role="alert"
          aria-live="polite">
-        <div class="overflow-hidden rounded-2xl border bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
+        <div class="w-full min-w-0 overflow-hidden rounded-2xl border bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
              :class="notifToast && notifToast.tone === 'danger' ? 'border-red-200' : 'border-amber-200'">
-            <div class="flex items-start gap-3 p-3.5"
+            <div class="flex w-full min-w-0 items-start gap-2.5 p-3 sm:gap-3 sm:p-3.5"
                  :class="notifToast && notifToast.tone === 'danger' ? 'bg-red-50' : 'bg-amber-50'">
                 <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                       :class="notifToast && notifToast.tone === 'danger' ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'">
@@ -442,13 +443,13 @@
                 </span>
 
                 <div class="min-w-0 flex-1">
-                    <p class="break-words text-[12px] font-extrabold text-[#0f172a]"
+                    <p class="break-words text-[12px] font-extrabold leading-snug text-[#0f172a]"
                        x-text="notifToast ? notifToast.judul : ''"></p>
-                    <p class="mt-1 break-words text-[11px] leading-relaxed text-[#475569]"
+                    <p class="mt-1 whitespace-normal break-words text-[11px] leading-relaxed text-[#475569]"
                        x-text="notifToast ? notifToast.pesan : ''"></p>
                     <a href="{{ route('mahasiswa.peminjaman.index', ['status' => 'aktif']) }}"
                        :href="notifToast && notifToast.tautan ? notifToast.tautan : @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif']))"
-                       class="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#1e40af] px-3 py-1.5 text-[10.5px] font-bold text-white transition hover:bg-[#1d4ed8]">
+                       class="mt-2 inline-flex max-w-full items-center gap-1 rounded-lg bg-[#1e40af] px-3 py-1.5 text-[10.5px] font-bold text-white transition hover:bg-[#1d4ed8]">
                         Lihat Sesi Aktif
                     </a>
                 </div>
@@ -467,7 +468,7 @@
 
     {{-- ================= Floating Scan Button (Mobile) ================= --}}
     <a href="{{ route('mahasiswa.scan.index') }}"
-       class="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#1e40af] to-[#0f2e6b] text-white shadow-[0_10px_24px_rgba(30,64,175,0.42)] transition active:scale-95 lg:hidden"
+       class="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#1e40af] to-[#0f2e6b] text-white shadow-[0_10px_24px_rgba(30,64,175,0.42)] transition active:scale-95 lg:hidden"
        aria-label="Scan QR aset">
         <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16" />
