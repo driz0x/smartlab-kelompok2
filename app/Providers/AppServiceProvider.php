@@ -65,5 +65,9 @@ class AppServiceProvider extends ServiceProvider
                     ->count(),
             ]);
         });
+
+        if ($this->app->environment('production')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
     }
 }

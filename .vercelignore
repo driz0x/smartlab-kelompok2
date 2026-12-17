@@ -1,0 +1,6 @@
+/vendor
+/node_modules
+/public/uploads
+/docs
+/tests
+.env
