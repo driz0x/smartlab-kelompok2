@@ -70,7 +70,7 @@
     @if ($isEdit)
         <div class="mb-2 flex w-full min-w-0 flex-wrap items-center gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2">
             <img x-bind:src="editPc.gambar_url || '{{ asset('images/assets/pc.svg') }}'" alt="Foto aset saat ini"
-                 class="h-14 w-20 shrink-0 rounded-lg bg-white object-cover ring-1 ring-[#e2e8f0]">
+                 class="h-14 w-20 shrink-0 rounded-lg bg-white object-cover ring-1 ring-[#e2e8f0]" loading="lazy" decoding="async">
 
             <label class="flex min-w-0 cursor-pointer items-center gap-2 text-[11px] font-semibold text-[#b91c1c]">
                 <input type="checkbox" name="hapus_gambar" value="1"

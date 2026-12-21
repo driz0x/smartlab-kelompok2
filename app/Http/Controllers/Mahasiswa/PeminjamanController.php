@@ -32,21 +32,46 @@ class PeminjamanController extends Controller
             $filter = 'semua';
         }
 
-        $peminjamans = Peminjaman::with(['pc', 'reviewer'])
-            ->where('user_id', Auth::id())
+        $userId = Auth::id();
+
+        $peminjamans = Peminjaman::with([
+            'pc:id,kode_pc,nama_perangkat,kategori,gambar,lokasi,nomor_meja',
+            'reviewer:id,name',
+        ])
+            ->where('user_id', $userId)
             ->orderByRaw("CASE WHEN status IN ('aktif', 'disetujui', 'menunggu') THEN 0 ELSE 1 END")
             ->latest()
-            ->get();
+            ->get([
+                'id',
+                'user_id',
+                'pc_id',
+                'kode_booking',
+                'tanggal_pinjam',
+                'jam_mulai',
+                'jam_selesai',
+                'dosen_pembimbing',
+                'keperluan',
+                'status',
+                'sop_disetujui_at',
+                'reviewed_by',
+                'reviewed_at',
+                'alasan_penolakan',
+            ]);
 
-        $counts = ['semua' => Peminjaman::where('user_id', Auth::id())->count()];
+        $statusCounts = Peminjaman::where('user_id', $userId)
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $counts = ['semua' => (int) $statusCounts->sum()];
 
         foreach (Peminjaman::STATUSES as $status) {
-            $counts[$status] = Peminjaman::where('user_id', Auth::id())
-                ->where('status', $status)
-                ->count();
+            $counts[$status] = (int) ($statusCounts[$status] ?? 0);
         }
 
-        return view('mahasiswa.peminjaman.index', compact('peminjamans', 'counts', 'filter'));
+        $navPeminjamanAktif = $counts['aktif'] + $counts['disetujui'];
+
+        return view('mahasiswa.peminjaman.index', compact('peminjamans', 'counts', 'filter', 'navPeminjamanAktif'));
     }
 
     /**
@@ -58,19 +83,28 @@ class PeminjamanController extends Controller
 
         $userId = Auth::id();
         $sekarang = now(Peminjaman::ZONA_WAKTU);
+        $tautanAktif = route('mahasiswa.peminjaman.index', ['status' => 'aktif']);
 
-        $aktif = Peminjaman::with('pc')
+        $aktif = Peminjaman::with(['pc:id,kode_pc,nama_perangkat'])
             ->where('user_id', $userId)
             ->where('status', 'aktif')
             ->orderBy('tanggal_pinjam')
             ->orderBy('jam_selesai')
-            ->get()
-            ->map(function (Peminjaman $peminjaman) use ($sekarang) {
+            ->get([
+                'id',
+                'pc_id',
+                'kode_booking',
+                'tanggal_pinjam',
+                'jam_mulai',
+                'jam_selesai',
+                'status',
+            ])
+            ->map(function (Peminjaman $peminjaman) use ($sekarang, $tautanAktif) {
                 $sisaDetik = $peminjaman->waktuSelesaiCarbon()->getTimestamp() - $sekarang->getTimestamp();
-                $ambangDetik = $peminjaman->ambangPengingatMenit() * 60;
+                $ambangMenit = $peminjaman->ambangPengingatMenit();
                 $kondisi = $sisaDetik <= 0
                     ? 'terlambat'
-                    : ($sisaDetik <= $ambangDetik ? 'hampir_habis' : 'normal');
+                    : ($sisaDetik <= $ambangMenit * 60 ? 'hampir_habis' : 'normal');
 
                 return [
                     'id' => $peminjaman->id,
@@ -84,8 +118,8 @@ class PeminjamanController extends Controller
                     'waktu_mulai' => $peminjaman->waktuMulaiCarbon()->toIso8601String(),
                     'waktu_selesai' => $peminjaman->waktuSelesaiCarbon()->toIso8601String(),
                     'sisa_detik' => $sisaDetik,
-                    'ambang_pengingat_menit' => $peminjaman->ambangPengingatMenit(),
-                    'tautan' => route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                    'ambang_pengingat_menit' => $ambangMenit,
+                    'tautan' => $tautanAktif,
                 ];
             })
             ->values();
@@ -94,7 +128,7 @@ class PeminjamanController extends Controller
             ->where('judul', 'like', 'Waktu Peminjaman%')
             ->latest()
             ->take(5)
-            ->get()
+            ->get(['id', 'judul', 'pesan', 'tipe', 'tautan', 'read_at', 'created_at'])
             ->map(fn (AppNotification $notification) => [
                 'id' => $notification->id,
                 'judul' => $notification->judul,

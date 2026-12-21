@@ -154,7 +154,7 @@
                         <label for="foto_bukti"
                                class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[12px] border-2 border-dashed border-[#bfdbfe] bg-[#f8fbff] px-4 py-5 text-center transition hover:bg-[#eff6ff]">
                             <template x-if="pratinjau">
-                                <img :src="pratinjau" alt="Pratinjau foto bukti" class="max-h-40 w-auto rounded-[10px] object-contain">
+                                <img :src="pratinjau" alt="Pratinjau foto bukti" class="max-h-40 w-auto rounded-[10px] object-contain" decoding="async">
                             </template>
 
                             <template x-if="! pratinjau">

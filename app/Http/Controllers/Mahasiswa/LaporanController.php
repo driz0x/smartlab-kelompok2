@@ -23,12 +23,24 @@ class LaporanController extends Controller
     {
         $user = Auth::user();
 
-        $laporans = Laporan::with(['pc', 'handler'])
+        $laporans = Laporan::with(['pc:id,kode_pc,nama_perangkat', 'handler:id,name'])
             ->where('user_id', $user->id)
             ->latest()
-            ->get();
+            ->get([
+                'id',
+                'user_id',
+                'pc_id',
+                'kategori_masalah',
+                'prioritas',
+                'deskripsi',
+                'foto_bukti',
+                'catatan_laboran',
+                'status',
+                'handled_by',
+                'created_at',
+            ]);
 
-        $pcs = Pc::orderBy('kode_pc')->get();
+        $pcs = Pc::orderBy('kode_pc')->get(['id', 'kode_pc', 'nama_perangkat', 'lokasi', 'nomor_meja']);
 
         $pcTerpilih = null;
 

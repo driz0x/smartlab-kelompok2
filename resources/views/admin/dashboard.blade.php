@@ -73,7 +73,7 @@
         <a href="{{ route('admin.pcs.index') }}"
            class="w-full min-w-0 touch-manipulation rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:shadow-[0px_8px_20px_0px_#0f172914]">
             <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#eff6ff]">
-                <img src="{{ asset('images/icons/package.svg') }}" alt="" width="18" height="18">
+                <img src="{{ asset('images/icons/package.svg') }}" alt="" width="18" height="18" decoding="async">
             </div>
             <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['total'] }}</p>
             <p class="mt-1 break-words text-xs font-medium leading-snug text-[#64748b]">Total Aset</p>
@@ -83,7 +83,7 @@
         <a href="{{ route('admin.pcs.index', ['status' => 'dipinjam']) }}"
            class="w-full min-w-0 touch-manipulation rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:shadow-[0px_8px_20px_0px_#0f172914]">
             <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#ecfdf5]">
-                <img src="{{ asset('images/icons/monitor.svg') }}" alt="" width="18" height="18">
+                <img src="{{ asset('images/icons/monitor.svg') }}" alt="" width="18" height="18" decoding="async">
             </div>
             <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['dipinjam'] }}</p>
             <p class="mt-1 break-words text-xs font-medium leading-snug text-[#64748b]">Sedang Dipinjam</p>
@@ -93,7 +93,7 @@
         <a href="{{ route('admin.peminjamans.index') }}"
            class="w-full min-w-0 touch-manipulation rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:shadow-[0px_8px_20px_0px_#0f172914]">
             <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#fffbeb]">
-                <img src="{{ asset('images/icons/clock.svg') }}" alt="" width="18" height="18">
+                <img src="{{ asset('images/icons/clock.svg') }}" alt="" width="18" height="18" decoding="async">
             </div>
             <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['menunggu'] }}</p>
             <p class="mt-1 break-words text-xs font-medium leading-snug text-[#64748b]">Menunggu Persetujuan</p>
@@ -103,7 +103,7 @@
         <a href="{{ route('admin.laporans.index') }}"
            class="w-full min-w-0 touch-manipulation rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f] transition hover:shadow-[0px_8px_20px_0px_#0f172914]">
             <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#fef2f2]">
-                <img src="{{ asset('images/icons/alert.svg') }}" alt="" width="18" height="18">
+                <img src="{{ asset('images/icons/alert.svg') }}" alt="" width="18" height="18" decoding="async">
             </div>
             <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $stats['laporan'] }}</p>
             <p class="mt-1 break-words text-xs font-medium leading-snug text-[#64748b]">Laporan Kerusakan</p>
@@ -232,7 +232,7 @@
                         <a href="{{ route('admin.laporans.index', ['status' => $laporan->status]) }}"
                            class="flex w-full min-w-0 touch-manipulation items-start gap-3 rounded-[14px] border border-[#e2e8f0] p-3 transition hover:border-[#fecaca] hover:bg-[#fffafa]">
                             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#fef2f2]">
-                                <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16">
+                                <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16" decoding="async">
                             </span>
                             <div class="min-w-0 flex-1">
                                 <p class="break-words text-[13px] font-semibold text-[#0f172a]">{{ $laporan->kategori_masalah }}</p>

@@ -20,7 +20,27 @@ class PeminjamanController extends Controller
 
         $status = $request->input('status', 'menunggu');
 
-        $query = Peminjaman::with(['user', 'pc', 'reviewer']);
+        $kolomPc = 'id,kode_pc,nama_perangkat,kategori,gambar,lokasi,nomor_meja';
+
+        $query = Peminjaman::with([
+            'user:id,name,nim_nip',
+            "pc:{$kolomPc}",
+            'reviewer:id,name',
+        ])->select([
+            'id',
+            'kode_booking',
+            'user_id',
+            'pc_id',
+            'tanggal_pinjam',
+            'jam_mulai',
+            'jam_selesai',
+            'dosen_pembimbing',
+            'keperluan',
+            'status',
+            'reviewed_by',
+            'reviewed_at',
+            'alasan_penolakan',
+        ]);
 
         if (in_array($status, Peminjaman::STATUSES, true)) {
             $query->where('status', $status);
@@ -48,13 +68,17 @@ class PeminjamanController extends Controller
             ->latest()
             ->get();
 
+        $statusCounts = Peminjaman::selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $counts = [
-            'semua' => Peminjaman::count(),
-            'menunggu' => Peminjaman::where('status', 'menunggu')->count(),
-            'disetujui' => Peminjaman::where('status', 'disetujui')->count(),
-            'ditolak' => Peminjaman::where('status', 'ditolak')->count(),
-            'aktif' => Peminjaman::where('status', 'aktif')->count(),
-            'selesai' => Peminjaman::where('status', 'selesai')->count(),
+            'semua' => (int) $statusCounts->sum(),
+            'menunggu' => (int) ($statusCounts['menunggu'] ?? 0),
+            'disetujui' => (int) ($statusCounts['disetujui'] ?? 0),
+            'ditolak' => (int) ($statusCounts['ditolak'] ?? 0),
+            'aktif' => (int) ($statusCounts['aktif'] ?? 0),
+            'selesai' => (int) ($statusCounts['selesai'] ?? 0),
         ];
 
         return view('admin.peminjamans.index', compact('peminjamans', 'counts', 'status'));

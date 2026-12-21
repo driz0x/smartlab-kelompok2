@@ -134,7 +134,7 @@
                 <div class="flex items-start gap-3">
                     <div class="h-14 w-[84px] shrink-0 overflow-hidden rounded-[12px] bg-[#eff6ff]">
                         <img x-bind:src="hasil?.pc?.gambar_url || ''" x-bind:alt="hasil?.pc?.nama_perangkat || 'Foto aset'"
-                             class="h-full w-full object-cover" loading="lazy">
+                             class="h-full w-full object-cover" loading="lazy" decoding="async">
                     </div>
 
                     <div class="min-w-0 flex-1">
@@ -228,7 +228,7 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 <script>
     window.SMARTLAB_SCAN = {
         lookupUrl: @js(route('mahasiswa.scan.lookup')),

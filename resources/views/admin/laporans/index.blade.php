@@ -140,7 +140,7 @@
                         <button type="button"
                                 @click="openAction(@js($actionProses))"
                                 class="inline-flex w-full touch-manipulation items-center justify-center gap-1.5 rounded-[12px] bg-[#1e40af] px-3 py-[11px] text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8] sm:w-auto sm:flex-none">
-                            <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16" class="shrink-0 brightness-0 invert">
+                            <img src="{{ asset('images/icons/wrench.svg') }}" alt="" width="16" height="16" class="shrink-0 brightness-0 invert" loading="lazy" decoding="async">
                             Proses
                         </button>
                     </div>

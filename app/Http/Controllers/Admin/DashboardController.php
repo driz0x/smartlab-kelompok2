@@ -17,33 +17,57 @@ class DashboardController extends Controller
     {
         Peminjaman::sinkronkanStatusWaktu();
 
+        $statusAset = Pc::selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $stats = [
-            'total' => Pc::count(),
-            'tersedia' => Pc::where('status', 'tersedia')->count(),
-            'dipinjam' => Pc::where('status', 'dipinjam')->count(),
-            'maintenance' => Pc::where('status', 'maintenance')->count(),
+            'total' => (int) $statusAset->sum(),
+            'tersedia' => (int) ($statusAset['tersedia'] ?? 0),
+            'dipinjam' => (int) ($statusAset['dipinjam'] ?? 0),
+            'maintenance' => (int) ($statusAset['maintenance'] ?? 0),
             'menunggu' => Peminjaman::where('status', 'menunggu')->count(),
             'laporan' => Laporan::whereIn('status', ['menunggu', 'diproses'])->count(),
         ];
 
-        $totalPengguna = User::count();
-        $totalMahasiswa = User::where('role', 'mahasiswa')->count();
-        $totalLaboran = User::where('role', 'laboran')->count();
+        $jumlahPerRole = User::selectRaw('role, count(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
 
-        $pengajuanTerbaru = Peminjaman::with(['user', 'pc'])
+        $totalPengguna = (int) $jumlahPerRole->sum();
+        $totalMahasiswa = (int) ($jumlahPerRole['mahasiswa'] ?? 0);
+        $totalLaboran = (int) ($jumlahPerRole['laboran'] ?? 0);
+
+        $pengajuanTerbaru = Peminjaman::with(['user:id,name', 'pc:id,kode_pc,nama_perangkat'])
             ->latest()
             ->take(5)
-            ->get();
+            ->get([
+                'id',
+                'user_id',
+                'pc_id',
+                'kode_booking',
+                'jam_mulai',
+                'jam_selesai',
+                'status',
+                'created_at',
+            ]);
 
-        $laporanTerbaru = Laporan::with(['user', 'pc'])
+        $laporanTerbaru = Laporan::with(['user:id,name', 'pc:id,kode_pc,nama_perangkat'])
             ->latest()
             ->take(3)
-            ->get();
+            ->get([
+                'id',
+                'user_id',
+                'pc_id',
+                'kategori_masalah',
+                'status',
+                'created_at',
+            ]);
 
-        $aktivitasTerbaru = ActivityLog::with('user')
+        $aktivitasTerbaru = ActivityLog::with('user:id,name')
             ->latest()
             ->take(6)
-            ->get();
+            ->get(['id', 'user_id', 'aksi', 'keterangan', 'created_at']);
 
         $notifikasiBelumDibaca = AppNotification::where('user_id', Auth::id())
             ->unread()
@@ -52,6 +76,10 @@ class DashboardController extends Controller
         $peminjamanAktifHariIni = Peminjaman::where('status', 'aktif')
             ->whereDate('tanggal_pinjam', today())
             ->count();
+
+        $navMenunggu = $stats['menunggu'];
+        $navLaporan = $stats['laporan'];
+        $navNotifikasi = $notifikasiBelumDibaca;
 
         return view('admin.dashboard', compact(
             'stats',
@@ -63,6 +91,9 @@ class DashboardController extends Controller
             'aktivitasTerbaru',
             'notifikasiBelumDibaca',
             'peminjamanAktifHariIni',
+            'navMenunggu',
+            'navLaporan',
+            'navNotifikasi',
         ));
     }
 }

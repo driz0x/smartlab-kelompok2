@@ -95,7 +95,7 @@
             <article class="group flex flex-col overflow-hidden rounded-[16px] border border-[#e2e8f0] bg-white shadow-[0px_2px_8px_0px_#0f17290f] transition hover:-translate-y-0.5 hover:border-[#bfdbfe] hover:shadow-[0px_8px_20px_0px_#0f172914]">
                 <div class="relative aspect-video w-full overflow-hidden bg-[#f1f5f9]">
                     <img src="{{ $pc->gambar_url }}" alt="Foto {{ $pc->nama_perangkat }}"
-                         class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" loading="lazy">
+                         class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" loading="lazy" decoding="async">
                     <span class="absolute left-3 top-3 rounded-full px-2 py-0.5 text-[9px] font-bold shadow-sm {{ $chip['class'] }}">{{ $chip['label'] }}</span>
                 </div>
 

@@ -26,7 +26,7 @@
         ] as $card)
             <div class="w-full min-w-0 rounded-[16px] border border-[#e2e8f0] bg-white p-3.5 shadow-[0px_2px_8px_0px_#0f17290f]">
                 <div class="flex h-8 w-8 items-center justify-center rounded-[10px] {{ $card['bg'] }}">
-                    <img src="{{ asset('images/icons/'.$card['icon']) }}" alt="" width="18" height="18">
+                    <img src="{{ asset('images/icons/'.$card['icon']) }}" alt="" width="18" height="18" decoding="async">
                 </div>
                 <p class="mt-2 text-2xl font-extrabold leading-none text-[#0f172a]">{{ $card['value'] }}</p>
                 <p class="mt-1 break-words text-xs font-medium leading-snug text-[#64748b]">{{ $card['label'] }}</p>
@@ -115,7 +115,7 @@
                     <div class="flex w-full min-w-0 items-start justify-between gap-2">
                         <div class="h-[52px] w-[74px] shrink-0 overflow-hidden rounded-[12px] bg-[#f1f5f9]">
                             <img src="{{ $pc->gambar_url }}" alt="Foto {{ $pc->nama_perangkat }}"
-                                 class="h-full w-full object-cover" loading="lazy">
+                                 class="h-full w-full object-cover" loading="lazy" decoding="async">
                         </div>
 
                         <div class="min-w-0 flex-1">
@@ -328,7 +328,7 @@
             <div class="w-full min-w-0 space-y-3">
                 <div class="flex w-full min-w-0 items-start gap-3 rounded-[14px] border border-[#e2e8f0] bg-[#f8fafc] p-3">
                     <img :src="detailPc.gambar_url || '{{ asset('images/assets/pc.svg') }}'" alt="Foto aset"
-                         class="h-16 w-20 shrink-0 rounded-[10px] bg-white object-cover ring-1 ring-[#e2e8f0]">
+                         class="h-16 w-20 shrink-0 rounded-[10px] bg-white object-cover ring-1 ring-[#e2e8f0]" loading="lazy" decoding="async">
 
                     <div class="min-w-0 flex-1">
                         <p class="break-words text-[14px] font-semibold text-[#0f172a]" x-text="detailPc.nama_perangkat"></p>
@@ -392,7 +392,7 @@
                 <div class="relative flex min-h-[200px] w-full items-center justify-center">
                     <img :src="qrImageData" x-show="qrImageData" x-cloak
                          alt="QR Code Aset"
-                         class="mx-auto aspect-square h-auto w-full max-w-[220px] rounded-xl">
+                         class="mx-auto aspect-square h-auto w-full max-w-[220px] rounded-xl" decoding="async">
 
                     <div x-show="qrLoading" x-cloak
                          class="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-[#f8fafc]">
@@ -444,7 +444,7 @@
          Catatan: `qrcode@1.5.4/build/qrcode.min.js` tidak tersedia (404) karena
          paket npm `qrcode` sejak 1.5.2 tidak lagi mem-publish folder `build/`.
          Versi terakhir yang menyertakan browser build identik adalah 1.5.1. --}}
-    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js" defer></script>
 
     {{-- Seluruh logika Alpine didefinisikan di sini, bukan inline di atribut HTML. --}}
     <script>

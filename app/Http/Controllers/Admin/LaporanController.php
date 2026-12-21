@@ -17,7 +17,25 @@ class LaporanController extends Controller
     {
         $status = $request->input('status', 'menunggu');
 
-        $query = Laporan::with(['user', 'pc', 'handler']);
+        $kolomPc = 'id,kode_pc,nama_perangkat,kategori,gambar,lokasi,nomor_meja';
+
+        $query = Laporan::with([
+            'user:id,name',
+            "pc:{$kolomPc}",
+            'handler:id,name',
+        ])->select([
+            'id',
+            'user_id',
+            'pc_id',
+            'kategori_masalah',
+            'prioritas',
+            'deskripsi',
+            'foto_bukti',
+            'catatan_laboran',
+            'status',
+            'handled_by',
+            'created_at',
+        ]);
 
         if (in_array($status, Laporan::STATUSES, true)) {
             $query->where('status', $status);
@@ -43,11 +61,15 @@ class LaporanController extends Controller
 
         $laporans = $query->latest()->get();
 
+        $statusCounts = Laporan::selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $counts = [
-            'semua' => Laporan::count(),
-            'menunggu' => Laporan::where('status', 'menunggu')->count(),
-            'diproses' => Laporan::where('status', 'diproses')->count(),
-            'selesai' => Laporan::where('status', 'selesai')->count(),
+            'semua' => (int) $statusCounts->sum(),
+            'menunggu' => (int) ($statusCounts['menunggu'] ?? 0),
+            'diproses' => (int) ($statusCounts['diproses'] ?? 0),
+            'selesai' => (int) ($statusCounts['selesai'] ?? 0),
         ];
 
         return view('admin.laporans.index', compact('laporans', 'counts', 'status'));

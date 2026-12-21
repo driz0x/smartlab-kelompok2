@@ -58,7 +58,7 @@
 
                 <div class="mt-2 overflow-hidden rounded-[10px] border border-white bg-white">
                     <img src="{{ $pcTerpilih->gambar_url }}" alt="Foto {{ $pcTerpilih->nama_perangkat }}"
-                         class="aspect-video w-full object-cover" loading="lazy">
+                         class="aspect-video w-full object-cover" loading="lazy" decoding="async">
                 </div>
 
                 <p class="mt-2 text-[14px] font-extrabold text-[#0f2e6b]">{{ $pcTerpilih->nama_perangkat }}</p>

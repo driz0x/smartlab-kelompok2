@@ -197,18 +197,43 @@ class Peminjaman extends Model
     public static function sinkronkanStatusWaktu(): void
     {
         $sekarang = now(self::ZONA_WAKTU);
+        $kolomDasar = ['id', 'user_id', 'pc_id', 'kode_booking', 'tanggal_pinjam', 'jam_mulai', 'jam_selesai', 'status'];
 
-        $calonAktif = static::with('pc')
+        $calonAktif = static::query()
             ->where('status', 'disetujui')
-            ->get();
+            ->get($kolomDasar);
 
-        foreach ($calonAktif as $peminjaman) {
-            if (! $sekarang->greaterThanOrEqualTo($peminjaman->waktuMulaiCarbon())) {
-                continue;
-            }
+        $peminjamanAktif = static::query()
+            ->where('status', 'aktif')
+            ->get([...$kolomDasar, 'pengingat_hampir_habis_at', 'pengingat_habis_at']);
 
-            DB::transaction(function () use ($peminjaman) {
-                $fresh = static::whereKey($peminjaman->id)->lockForUpdate()->first();
+        if ($calonAktif->isEmpty() && $peminjamanAktif->isEmpty()) {
+            return;
+        }
+
+        // Ambil seluruh data aset yang dibutuhkan sekali saja untuk kedua tahap,
+        // sehingga tidak ada query tambahan di dalam loop.
+        $pcIds = $calonAktif->pluck('pc_id')
+            ->merge($peminjamanAktif->pluck('pc_id'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $pcMap = $pcIds->isNotEmpty()
+            ? Pc::whereIn('id', $pcIds->all())
+                ->get(['id', 'kode_pc', 'nama_perangkat', 'status'])
+                ->keyBy('id')
+            : collect();
+
+        $siapAktif = $calonAktif->filter(
+            fn (self $peminjaman) => $sekarang->greaterThanOrEqualTo($peminjaman->waktuMulaiCarbon())
+        );
+
+        foreach ($siapAktif as $peminjaman) {
+            DB::transaction(function () use ($peminjaman, $kolomDasar, $pcMap) {
+                $fresh = static::whereKey($peminjaman->id)
+                    ->lockForUpdate()
+                    ->first($kolomDasar);
 
                 if (! $fresh || $fresh->status !== 'disetujui') {
                     return;
@@ -216,15 +241,14 @@ class Peminjaman extends Model
 
                 $fresh->update(['status' => 'aktif']);
 
-                $pc = Pc::whereKey($fresh->pc_id)->first();
+                $pc = $pcMap->get($fresh->pc_id);
 
-                if ($pc) {
+                if ($pc && $pc->status !== 'dipinjam') {
                     $pc->update(['status' => 'dipinjam']);
                 }
 
-                $fresh->loadMissing('pc');
-                $namaAset = $fresh->pc->nama_perangkat ?? 'aset laboratorium';
-                $kodeAset = $fresh->pc->kode_pc ?? '-';
+                $namaAset = $pc->nama_perangkat ?? 'aset laboratorium';
+                $kodeAset = $pc->kode_pc ?? '-';
                 $jamSelesai = $fresh->waktuSelesaiCarbon()->format('H:i');
 
                 Notifier::send(
@@ -237,22 +261,44 @@ class Peminjaman extends Model
             });
         }
 
-        $peminjamanAktif = static::with('pc')
-            ->where('status', 'aktif')
-            ->get();
+        if ($peminjamanAktif->isEmpty()) {
+            return;
+        }
+
+        // Kandidat pengingat waktu habis dihitung di memori agar daftar laboran
+        // dan nama mahasiswa cukup diambil satu kali bila memang dibutuhkan.
+        $kandidatHabis = $peminjamanAktif->filter(function (self $peminjaman) use ($sekarang) {
+            if ($peminjaman->pengingat_habis_at !== null) {
+                return false;
+            }
+
+            return $peminjaman->waktuSelesaiCarbon()->getTimestamp() <= $sekarang->getTimestamp();
+        });
+
+        $laboranIds = [];
+        $namaMahasiswaMap = [];
+
+        if ($kandidatHabis->isNotEmpty()) {
+            $laboranIds = User::where('role', 'laboran')->pluck('id')->all();
+            $namaMahasiswaMap = User::whereIn('id', $kandidatHabis->pluck('user_id')->unique()->all())
+                ->pluck('name', 'id')
+                ->all();
+        }
+
+        $kolomAktif = [...$kolomDasar, 'pengingat_hampir_habis_at', 'pengingat_habis_at'];
 
         foreach ($peminjamanAktif as $peminjaman) {
-            $sekarang = now(self::ZONA_WAKTU);
-            $waktuSelesai = $peminjaman->waktuSelesaiCarbon();
-            $sisaDetik = $waktuSelesai->getTimestamp() - $sekarang->getTimestamp();
+            $sisaDetik = $peminjaman->waktuSelesaiCarbon()->getTimestamp() - $sekarang->getTimestamp();
 
             if ($sisaDetik <= 0) {
                 if ($peminjaman->pengingat_habis_at !== null) {
                     continue;
                 }
 
-                DB::transaction(function () use ($peminjaman, $sekarang) {
-                    $fresh = static::with('pc')->whereKey($peminjaman->id)->lockForUpdate()->first();
+                DB::transaction(function () use ($peminjaman, $sekarang, $kolomAktif, $pcMap, $laboranIds, $namaMahasiswaMap) {
+                    $fresh = static::whereKey($peminjaman->id)
+                        ->lockForUpdate()
+                        ->first($kolomAktif);
 
                     if (! $fresh || $fresh->status !== 'aktif' || $fresh->pengingat_habis_at !== null) {
                         return;
@@ -260,8 +306,9 @@ class Peminjaman extends Model
 
                     $fresh->update(['pengingat_habis_at' => $sekarang]);
 
-                    $namaAset = $fresh->pc->nama_perangkat ?? 'aset laboratorium';
-                    $kodeAset = $fresh->pc->kode_pc ?? '-';
+                    $pc = $pcMap->get($fresh->pc_id);
+                    $namaAset = $pc->nama_perangkat ?? 'aset laboratorium';
+                    $kodeAset = $pc->kode_pc ?? '-';
                     $jamSelesai = $fresh->waktuSelesaiCarbon()->format('H:i');
                     $tautanMahasiswa = route('mahasiswa.peminjaman.index', ['status' => 'aktif']);
 
@@ -273,23 +320,20 @@ class Peminjaman extends Model
                         $tautanMahasiswa,
                     );
 
-                    User::where('role', 'laboran')->pluck('id')->each(function (int $laboranId) use ($fresh, $namaAset, $kodeAset, $jamSelesai) {
-                        $namaMahasiswa = $fresh->user->name ?? 'Mahasiswa';
+                    $namaMahasiswa = $namaMahasiswaMap[$fresh->user_id] ?? 'Mahasiswa';
+                    $tautanLaboran = route('admin.peminjamans.index');
 
+                    foreach ($laboranIds as $laboranId) {
                         Notifier::send(
-                            $laboranId,
+                            (int) $laboranId,
                             'Sesi Peminjaman Melewati Batas Waktu',
                             "Sesi peminjaman {$fresh->kode_booking} milik {$namaMahasiswa} untuk {$namaAset} ({$kodeAset}) telah melewati jadwal selesai pukul {$jamSelesai} WIB.",
                             'peminjaman',
-                            route('admin.peminjamans.index'),
+                            $tautanLaboran,
                         );
-                    });
+                    }
                 });
 
-                continue;
-            }
-
-            if ($sisaDetik < 1) {
                 continue;
             }
 
@@ -299,8 +343,10 @@ class Peminjaman extends Model
                 continue;
             }
 
-            DB::transaction(function () use ($peminjaman, $sekarang) {
-                $fresh = static::with('pc')->whereKey($peminjaman->id)->lockForUpdate()->first();
+            DB::transaction(function () use ($peminjaman, $sekarang, $kolomAktif, $pcMap) {
+                $fresh = static::whereKey($peminjaman->id)
+                    ->lockForUpdate()
+                    ->first($kolomAktif);
 
                 if (! $fresh || $fresh->status !== 'aktif' || $fresh->pengingat_hampir_habis_at !== null) {
                     return;
@@ -308,8 +354,9 @@ class Peminjaman extends Model
 
                 $fresh->update(['pengingat_hampir_habis_at' => $sekarang]);
 
-                $namaAset = $fresh->pc->nama_perangkat ?? 'aset laboratorium';
-                $kodeAset = $fresh->pc->kode_pc ?? '-';
+                $pc = $pcMap->get($fresh->pc_id);
+                $namaAset = $pc->nama_perangkat ?? 'aset laboratorium';
+                $kodeAset = $pc->kode_pc ?? '-';
                 $jamSelesai = $fresh->waktuSelesaiCarbon()->format('H:i');
 
                 Notifier::send(

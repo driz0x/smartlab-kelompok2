@@ -36,7 +36,7 @@
             <section class="overflow-hidden rounded-[18px] border border-[#e2e8f0] bg-white shadow-[0px_6px_20px_0px_#0f172912]">
                 <div class="relative aspect-video w-full overflow-hidden bg-[#f1f5f9]">
                     <img src="{{ $pc->gambar_url }}" alt="Foto {{ $pc->nama_perangkat }}"
-                         class="h-full w-full object-cover">
+                         class="h-full w-full object-cover" decoding="async">
                     <span class="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-bold shadow-sm {{ $chip['class'] }}">
                         <span class="h-1.5 w-1.5 rounded-full {{ $chip['dot'] }}"></span>
                         {{ $chip['label'] }}
@@ -172,7 +172,7 @@
             <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] lg:sticky lg:top-24">
                 <div class="overflow-hidden rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc]">
                     <img src="{{ $pc->gambar_url }}" alt="Pratinjau {{ $pc->nama_perangkat }}"
-                         class="aspect-video w-full object-cover" loading="lazy">
+                         class="aspect-video w-full object-cover" loading="lazy" decoding="async">
                 </div>
 
                 <div class="mt-3">

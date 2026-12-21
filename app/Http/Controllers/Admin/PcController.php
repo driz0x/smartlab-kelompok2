@@ -37,11 +37,15 @@ class PcController extends Controller
 
         $pcs = $query->orderBy('kode_pc')->get();
 
+        $statusCounts = Pc::selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $counts = [
-            'total' => Pc::count(),
-            'tersedia' => Pc::where('status', 'tersedia')->count(),
-            'dipinjam' => Pc::where('status', 'dipinjam')->count(),
-            'maintenance' => Pc::where('status', 'maintenance')->count(),
+            'total' => (int) $statusCounts->sum(),
+            'tersedia' => (int) ($statusCounts['tersedia'] ?? 0),
+            'dipinjam' => (int) ($statusCounts['dipinjam'] ?? 0),
+            'maintenance' => (int) ($statusCounts['maintenance'] ?? 0),
         ];
 
         return view('admin.pcs.index', compact('pcs', 'counts'));

@@ -35,11 +35,15 @@ class KatalogController extends Controller
 
         $pcs = $query->orderBy('kode_pc')->get();
 
+        $statusCounts = Pc::selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         $counts = [
-            'total' => Pc::count(),
-            'tersedia' => Pc::where('status', 'tersedia')->count(),
-            'dipinjam' => Pc::where('status', 'dipinjam')->count(),
-            'maintenance' => Pc::where('status', 'maintenance')->count(),
+            'total' => (int) $statusCounts->sum(),
+            'tersedia' => (int) ($statusCounts['tersedia'] ?? 0),
+            'dipinjam' => (int) ($statusCounts['dipinjam'] ?? 0),
+            'maintenance' => (int) ($statusCounts['maintenance'] ?? 0),
         ];
 
         return view('mahasiswa.katalog.index', compact('pcs', 'counts'));
@@ -47,14 +51,14 @@ class KatalogController extends Controller
 
     public function show(Request $request, Pc $pc)
     {
-        $jadwalAktif = Peminjaman::with('user')
+        $jadwalAktif = Peminjaman::query()
             ->where('pc_id', $pc->id)
             ->whereIn('status', Peminjaman::STATUS_MENAHAN_SLOT)
             ->whereDate('tanggal_pinjam', '>=', now()->toDateString())
             ->orderBy('tanggal_pinjam')
             ->orderBy('jam_mulai')
             ->take(5)
-            ->get();
+            ->get(['id', 'tanggal_pinjam', 'jam_mulai', 'jam_selesai', 'status']);
 
         $defaultTanggal = $request->input('tanggal', now()->toDateString());
 

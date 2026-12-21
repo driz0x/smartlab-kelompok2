@@ -180,7 +180,7 @@
                             <div class="h-11 w-16 shrink-0 overflow-hidden rounded-[12px] bg-[#eff6ff]">
                                 <img src="{{ $item->pc?->gambar_url ?? asset(\App\Models\Pc::gambarDefault(null)) }}"
                                      alt="Foto {{ $item->pc->nama_perangkat ?? 'aset laboratorium' }}"
-                                     class="h-full w-full object-cover" loading="lazy">
+                                     class="h-full w-full object-cover" loading="lazy" decoding="async">
                             </div>
 
                             <div class="min-w-0 flex-1">

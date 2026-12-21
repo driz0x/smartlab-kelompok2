@@ -7,6 +7,7 @@ use App\Models\Laporan;
 use App\Models\Pc;
 use App\Models\Peminjaman;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,11 +31,24 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $view->with([
-                'navMenunggu' => Peminjaman::where('status', 'menunggu')->count(),
-                'navLaporan' => Laporan::whereIn('status', ['menunggu', 'diproses'])->count(),
-                'navNotifikasi' => AppNotification::where('user_id', Auth::id())->unread()->count(),
-            ]);
+            $data = $view->getData();
+            $nav = [];
+
+            if (! array_key_exists('navMenunggu', $data)) {
+                $nav['navMenunggu'] = Peminjaman::where('status', 'menunggu')->count();
+            }
+
+            if (! array_key_exists('navLaporan', $data)) {
+                $nav['navLaporan'] = Laporan::whereIn('status', ['menunggu', 'diproses'])->count();
+            }
+
+            if (! array_key_exists('navNotifikasi', $data)) {
+                $nav['navNotifikasi'] = AppNotification::where('user_id', Auth::id())->unread()->count();
+            }
+
+            if ($nav !== []) {
+                $view->with($nav);
+            }
         });
 
         View::composer('mahasiswa.partials.modal-peminjaman', function ($view) {
@@ -58,16 +72,26 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $view->with([
-                'navNotifikasi' => AppNotification::where('user_id', Auth::id())->unread()->count(),
-                'navPeminjamanAktif' => Peminjaman::where('user_id', Auth::id())
+            $data = $view->getData();
+            $nav = [];
+
+            if (! array_key_exists('navNotifikasi', $data)) {
+                $nav['navNotifikasi'] = AppNotification::where('user_id', Auth::id())->unread()->count();
+            }
+
+            if (! array_key_exists('navPeminjamanAktif', $data)) {
+                $nav['navPeminjamanAktif'] = Peminjaman::where('user_id', Auth::id())
                     ->whereIn('status', ['aktif', 'disetujui'])
-                    ->count(),
-            ]);
+                    ->count();
+            }
+
+            if ($nav !== []) {
+                $view->with($nav);
+            }
         });
 
         if ($this->app->environment('production')) {
-            \Illuminate\Support\Facades\URL::forceScheme('https');
+            URL::forceScheme('https');
         }
     }
 }

@@ -30,10 +30,14 @@ class UserController extends Controller
 
         $users = $query->latest()->get();
 
+        $roleCounts = User::selectRaw('role, count(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
+
         $counts = [
-            'total' => User::count(),
-            'mahasiswa' => User::where('role', 'mahasiswa')->count(),
-            'laboran' => User::where('role', 'laboran')->count(),
+            'total' => (int) $roleCounts->sum(),
+            'mahasiswa' => (int) ($roleCounts['mahasiswa'] ?? 0),
+            'laboran' => (int) ($roleCounts['laboran'] ?? 0),
         ];
 
         return view('admin.users.index', compact('users', 'counts'));

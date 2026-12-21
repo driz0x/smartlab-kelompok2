@@ -179,6 +179,8 @@
         notifToast: null,
         notifLastSeenId: 0,
         notifPollingTimer: null,
+        punyaSesiAktif: {{ ($navPeminjamanAktif ?? 0) > 0 ? 'true' : 'false' }},
+        onVisibilityChange: null,
 
         init() {
             try {
@@ -192,17 +194,41 @@
                 this.pollNotifikasi(event && event.detail ? Boolean(event.detail.force) : false);
             });
 
-            this.pollNotifikasi(false);
-            this.notifPollingTimer = setInterval(() => this.pollNotifikasi(false), 20000);
+            // Polling awal saat halaman dimuat/baru login untuk menyinkronkan status terbaru.
+            if (!document.hidden) {
+                this.pollNotifikasi(true);
+            }
+
+            // Setelah itu hanya polling berkala bila pengguna memiliki sesi aktif/disetujui.
+            this.notifPollingTimer = setInterval(() => {
+                if (this.punyaSesiAktif && !document.hidden) {
+                    this.pollNotifikasi(false);
+                }
+            }, 60000);
+
+            this.onVisibilityChange = () => {
+                if (!document.hidden && this.punyaSesiAktif) {
+                    this.pollNotifikasi(false);
+                }
+            };
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
         },
 
         destroy() {
             if (this.notifPollingTimer) {
                 clearInterval(this.notifPollingTimer);
             }
+
+            if (this.onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this.onVisibilityChange);
+            }
         },
 
         async pollNotifikasi(force) {
+            if (!force && (!this.punyaSesiAktif || document.hidden)) {
+                return;
+            }
+
             try {
                 const response = await fetch(@js(route('mahasiswa.peminjaman.checkStatus')), {
                     headers: {
@@ -220,6 +246,10 @@
 
                 if (typeof data.unread_count === 'number') {
                     this.notifUnread = data.unread_count;
+                }
+
+                if (Array.isArray(data.aktif) && data.aktif.length > 0) {
+                    this.punyaSesiAktif = true;
                 }
 
                 const daftar = Array.isArray(data.pengingat) ? data.pengingat : [];

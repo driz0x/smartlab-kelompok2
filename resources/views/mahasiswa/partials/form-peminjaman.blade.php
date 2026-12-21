@@ -27,7 +27,7 @@
              class="flex items-start gap-3 rounded-[12px] border border-[#dbeafe] bg-[#eff6ff] p-2.5">
             <img x-bind:src="asetTampil ? asetTampil.gambar_url : ''"
                  x-bind:alt="asetTampil ? asetTampil.nama_perangkat : 'Foto aset'"
-                 class="h-16 w-24 shrink-0 rounded-[10px] bg-white object-cover ring-1 ring-white" loading="lazy">
+                 class="h-16 w-24 shrink-0 rounded-[10px] bg-white object-cover ring-1 ring-white" loading="lazy" decoding="async">
 
             <div class="min-w-0 flex-1">
                 <p class="truncate text-[12px] font-bold text-[#0f2e6b]" x-text="asetTampil ? asetTampil.nama_perangkat : ''"></p>
@@ -67,7 +67,7 @@
                         x-bind:class="asetId === String(aset.id) ? 'border-[#1e40af] bg-[#eff6ff]' : 'border-transparent hover:bg-[#f8fafc]'"
                         class="flex w-full items-center gap-2.5 rounded-[10px] border px-2 py-2 text-left transition">
                     <img x-bind:src="aset.gambar_url" x-bind:alt="aset.nama_perangkat"
-                         class="h-10 w-14 shrink-0 rounded-md bg-[#f1f5f9] object-cover" loading="lazy">
+                         class="h-10 w-14 shrink-0 rounded-md bg-[#f1f5f9] object-cover" loading="lazy" decoding="async">
 
                     <span class="min-w-0 flex-1">
                         <span class="block truncate text-[11px] font-bold text-[#0f172a]" x-text="aset.nama_perangkat"></span>

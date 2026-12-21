@@ -22,9 +22,13 @@ class NotificationController extends Controller
 
         $notifications = $query->latest()->get();
 
+        $ringkasan = AppNotification::where('user_id', Auth::id())
+            ->selectRaw('count(*) as semua, sum(case when read_at is null then 1 else 0 end) as belum_dibaca')
+            ->first();
+
         $counts = [
-            'semua' => AppNotification::where('user_id', Auth::id())->count(),
-            'belum_dibaca' => AppNotification::where('user_id', Auth::id())->unread()->count(),
+            'semua' => (int) ($ringkasan->semua ?? 0),
+            'belum_dibaca' => (int) ($ringkasan->belum_dibaca ?? 0),
         ];
 
         $aktivitas = ActivityLog::where('user_id', Auth::id())

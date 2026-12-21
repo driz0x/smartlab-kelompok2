@@ -58,7 +58,7 @@
             <article class="relative flex w-full min-w-0 items-start gap-3 overflow-hidden rounded-[16px] border p-4 shadow-[0px_2px_8px_0px_#0f17290f] transition
                 {{ $belumDibaca ? 'border-[#bfdbfe] bg-[#f8fbff]' : 'border-[#e2e8f0] bg-white' }}">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] {{ $style['bg'] }}">
-                    <img src="{{ asset('images/icons/'.$style['icon']) }}" alt="" width="18" height="18">
+                    <img src="{{ asset('images/icons/'.$style['icon']) }}" alt="" width="18" height="18" loading="lazy" decoding="async">
                 </span>
 
                 <div class="min-w-0 flex-1">
@@ -94,7 +94,7 @@
         @empty
             <div class="w-full min-w-0 rounded-[16px] border border-dashed border-[#e2e8f0] bg-white p-10 text-center">
                 <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f1f5f9]">
-                    <img src="{{ asset('images/icons/bell.svg') }}" alt="" width="24" height="24">
+                    <img src="{{ asset('images/icons/bell.svg') }}" alt="" width="24" height="24" loading="lazy" decoding="async">
                 </div>
                 <p class="mt-3 text-sm font-semibold text-[#475569]">Belum ada notifikasi</p>
                 <p class="mt-1 text-xs text-[#94a3b8]">Pemberitahuan mengenai peminjaman dan pemeliharaan akan muncul di sini.</p>
