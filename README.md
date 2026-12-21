@@ -36,11 +36,11 @@ Aplikasi ini dirancang untuk mengatasi tiga kendala utama di laboratorium:
 
 | Halaman Masuk | Dashboard Laboran |
 | :---: | :---: |
-| ![Halaman Login SmartLab](screenshots/01-login.png) | ![Dashboard Laboran SmartLab](screenshots/02-dashboard-laboran.jpg) |
+| ![Halaman Login SmartLab](screenshots/01-login.png) | ![Dashboard Laboran SmartLab](screenshots/02-dashboard-laboran.png) |
 
 | Kelola Aset & Generator QR Code | Persetujuan Peminjaman |
 | :---: | :---: |
-| ![Kelola Aset dan Generator QR Code](screenshots/03-kelola-aset-qr.jpg) | ![Persetujuan Peminjaman Laboran](screenshots/04-persetujuan-peminjaman.png) |
+| ![Kelola Aset dan Generator QR Code](screenshots/03-kelola-aset-qr.png) | ![Persetujuan Peminjaman Laboran](screenshots/04-persetujuan-peminjaman.png) |
 
 <p align="center">
   <img src="screenshots/05-pemeliharaan-laporan.png" alt="Tiket Pemeliharaan dan Foto Bukti Kerusakan" width="85%" />
