@@ -51,6 +51,31 @@ class MahasiswaModuleTest extends TestCase
         ], $override));
     }
 
+    private function laporan(Pc $pc, User $user, string $status = 'menunggu'): Laporan
+    {
+        return Laporan::create([
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'kategori_masalah' => 'Hardware',
+            'prioritas' => 'sedang',
+            'deskripsi' => 'Kerusakan layar yang perlu ditindaklanjuti laboran.',
+            'status' => $status,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadLaporan(Pc $pc, array $override = []): array
+    {
+        return array_merge([
+            'pc_id' => $pc->id,
+            'kategori_masalah' => 'Hardware',
+            'prioritas' => 'sedang',
+            'deskripsi' => 'Layar sering mati sendiri saat praktikum berlangsung.',
+        ], $override);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -790,5 +815,177 @@ class MahasiswaModuleTest extends TestCase
 
         $this->assertSame(0, Laporan::count());
         $this->assertSame('tersedia', $pc->fresh()->status);
+    }
+
+    public function test_dropdown_laporan_mengunci_aset_pemeliharaan_dan_laporan_aktif(): void
+    {
+        $user = $this->mahasiswa();
+
+        $pcMaintenance = $this->pc([
+            'kode_pc' => 'PC-MAINT-01',
+            'nama_perangkat' => 'Workstation Maintenance',
+            'status' => 'maintenance',
+        ]);
+        $pcDiproses = $this->pc([
+            'kode_pc' => 'PC-PROSES-01',
+            'nama_perangkat' => 'Workstation Diproses',
+            'status' => 'tersedia',
+        ]);
+        $pcMenunggu = $this->pc([
+            'kode_pc' => 'PC-MENUNGGU-01',
+            'nama_perangkat' => 'Workstation Menunggu',
+            'status' => 'tersedia',
+        ]);
+        $pcNormal = $this->pc([
+            'kode_pc' => 'PC-NORMAL-01',
+            'nama_perangkat' => 'Workstation Normal',
+            'status' => 'tersedia',
+        ]);
+
+        $this->laporan($pcDiproses, $user, 'diproses');
+        $this->laporan($pcMenunggu, $user, 'menunggu');
+        $this->laporan($pcNormal, $user, 'selesai');
+
+        $response = $this->actingAs($user)->get(route('mahasiswa.laporan.index'));
+
+        $response->assertOk()
+            ->assertSee('value="'.$pcMaintenance->id.'" disabled', false)
+            ->assertSee('value="'.$pcDiproses->id.'" disabled', false)
+            ->assertSee('value="'.$pcMenunggu->id.'" disabled', false)
+            ->assertDontSee('value="'.$pcNormal->id.'" disabled', false)
+            ->assertSee('PC-MAINT-01 — Workstation Maintenance (Lab Komputer 1) [Sedang dalam pemeliharaan - tidak dapat dipilih]', false)
+            ->assertSee('PC-PROSES-01 — Workstation Diproses (Lab Komputer 1) [Sedang dalam pemeliharaan - tidak dapat dipilih]', false)
+            ->assertSee('PC-MENUNGGU-01 — Workstation Menunggu (Lab Komputer 1) [Laporan sedang menunggu - tidak dapat dipilih]', false)
+            ->assertSee('PC-NORMAL-01 — Workstation Normal (Lab Komputer 1)', false)
+            ->assertSee('dikunci sementara untuk mencegah laporan ganda.');
+    }
+
+    public function test_query_dan_old_pc_terkunci_tidak_terpilih_serta_menampilkan_peringatan(): void
+    {
+        $user = $this->mahasiswa();
+        $pc = $this->pc([
+            'kode_pc' => 'PC-MAINT-02',
+            'nama_perangkat' => 'Workstation Rusak',
+            'status' => 'maintenance',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('mahasiswa.laporan.index', ['pc_id' => $pc->id]));
+
+        $response->assertOk()
+            ->assertSee('value="'.$pc->id.'" disabled', false)
+            ->assertDontSee('value="'.$pc->id.'" selected', false)
+            ->assertDontSee('name="pc_id" value="'.$pc->id.'"', false)
+            ->assertSee('sedang dalam pemeliharaan laboran')
+            ->assertSee('tidak dapat dipilih untuk laporan baru');
+
+        $responseOld = $this->withSession(['_old_input' => ['pc_id' => $pc->id]])
+            ->get(route('mahasiswa.laporan.index'));
+
+        $responseOld->assertOk()
+            ->assertSee('value="'.$pc->id.'" disabled', false)
+            ->assertDontSee('value="'.$pc->id.'" selected', false)
+            ->assertDontSee('name="pc_id" value="'.$pc->id.'"', false)
+            ->assertSee('tidak dapat dipilih untuk laporan baru');
+    }
+
+    public function test_store_laporan_menolak_aset_pemeliharaan_dan_laporan_aktif(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+
+        $pcMaintenance = $this->pc([
+            'kode_pc' => 'PC-MAINT-03',
+            'nama_perangkat' => 'Workstation Maintenance',
+            'status' => 'maintenance',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.laporan.store'), $this->payloadLaporan($pcMaintenance))
+            ->assertSessionHasErrors('pc_id');
+
+        $this->assertSame(0, Laporan::count());
+
+        $pcMenunggu = $this->pc([
+            'kode_pc' => 'PC-MENUNGGU-02',
+            'nama_perangkat' => 'Workstation Menunggu',
+            'status' => 'tersedia',
+        ]);
+        $this->laporan($pcMenunggu, $user, 'menunggu');
+
+        $this->post(route('mahasiswa.laporan.store'), $this->payloadLaporan($pcMenunggu))
+            ->assertSessionHasErrors('pc_id');
+
+        $this->assertSame(1, Laporan::count());
+
+        $pcDiproses = $this->pc([
+            'kode_pc' => 'PC-PROSES-02',
+            'nama_perangkat' => 'Workstation Diproses',
+            'status' => 'tersedia',
+        ]);
+        $this->laporan($pcDiproses, $user, 'diproses');
+
+        $this->postJson(route('mahasiswa.laporan.store'), $this->payloadLaporan($pcDiproses))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['pc_id']);
+
+        $this->assertSame(2, Laporan::count());
+        $this->assertSame('tersedia', $pcMenunggu->fresh()->status);
+        $this->assertSame('tersedia', $pcDiproses->fresh()->status);
+    }
+
+    public function test_aset_dengan_laporan_selesai_dapat_dilaporkan_kembali(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+
+        $pc = $this->pc([
+            'kode_pc' => 'PC-SELESAI-01',
+            'nama_perangkat' => 'Workstation Selesai',
+            'status' => 'tersedia',
+        ]);
+        $this->laporan($pc, $user, 'selesai');
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.laporan.store'), $this->payloadLaporan($pc))
+            ->assertRedirect(route('mahasiswa.laporan.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, Laporan::where('pc_id', $pc->id)->count());
+        $this->assertDatabaseHas('laporans', [
+            'pc_id' => $pc->id,
+            'status' => 'menunggu',
+        ]);
+        $this->assertSame('maintenance', $pc->fresh()->status);
+    }
+
+    public function test_scan_menonaktifkan_tombol_lapor_untuk_aset_terkunci(): void
+    {
+        $user = $this->mahasiswa();
+        $this->pc([
+            'kode_pc' => 'LAB-PC-009',
+            'nama_perangkat' => 'Komputer Terkunci',
+            'status' => 'maintenance',
+        ]);
+        $this->pc([
+            'kode_pc' => 'LAB-PC-010',
+            'nama_perangkat' => 'Komputer Tersedia',
+            'status' => 'tersedia',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('mahasiswa.scan.lookup', ['kode' => 'LAB-PC-009']))
+            ->assertOk()
+            ->assertJsonPath('aksi.boleh_lapor', false)
+            ->assertJsonPath('aksi.alasan_lapor', 'Sedang dalam pemeliharaan - tidak dapat dipilih');
+
+        $this->actingAs($user)
+            ->getJson(route('mahasiswa.scan.lookup', ['kode' => 'LAB-PC-010']))
+            ->assertOk()
+            ->assertJsonPath('aksi.boleh_lapor', true)
+            ->assertJsonPath('aksi.alasan_lapor', null)
+            ->assertJsonPath('aksi.lapor', route('mahasiswa.laporan.index', [
+                'pc_id' => Pc::where('kode_pc', 'LAB-PC-010')->value('id'),
+            ]));
     }
 }

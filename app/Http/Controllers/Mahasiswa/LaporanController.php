@@ -40,14 +40,27 @@ class LaporanController extends Controller
                 'created_at',
             ]);
 
-        $pcs = Pc::orderBy('kode_pc')->get(['id', 'kode_pc', 'nama_perangkat', 'lokasi', 'nomor_meja']);
+        $pcs = Pc::withStatusLaporanAktif()
+            ->orderBy('kode_pc')
+            ->get(['id', 'kode_pc', 'nama_perangkat', 'lokasi', 'nomor_meja', 'status']);
 
         $pcTerpilih = null;
+        $pcTerkunci = null;
 
-        if ($request->filled('pc')) {
-            $pcTerpilih = Pc::find($request->input('pc'));
+        // Reuse koleksi $pcs (sudah memuat status laporan aktif) agar tanpa query tambahan.
+        if ($request->filled('pc_id') || $request->filled('pc')) {
+            $pcTerpilih = $pcs->firstWhere('id', (int) ($request->input('pc_id') ?? $request->input('pc')));
         } elseif ($request->filled('kode')) {
-            $pcTerpilih = Pc::whereRaw('LOWER(kode_pc) = ?', [strtolower((string) $request->input('kode'))])->first();
+            $kodeDicari = strtolower((string) $request->input('kode'));
+            $pcTerpilih = $pcs->first(
+                fn (Pc $pc) => strtolower((string) $pc->kode_pc) === $kodeDicari
+            );
+        }
+
+        // Aset terkunci tidak boleh langsung terpilih dari tautan Scan QR/katalog.
+        if ($pcTerpilih && $pcTerpilih->terkunciUntukLaporan()) {
+            $pcTerkunci = $pcTerpilih;
+            $pcTerpilih = null;
         }
 
         $counts = [
@@ -57,7 +70,7 @@ class LaporanController extends Controller
             'selesai' => $laporans->where('status', 'selesai')->count(),
         ];
 
-        return view('mahasiswa.laporan.index', compact('laporans', 'pcs', 'pcTerpilih', 'counts'));
+        return view('mahasiswa.laporan.index', compact('laporans', 'pcs', 'pcTerpilih', 'pcTerkunci', 'counts'));
     }
 
     public function store(Request $request)
@@ -94,7 +107,7 @@ class LaporanController extends Controller
             throw $exception;
         }
 
-        $pc = Pc::find($validated['pc_id']);
+        $pc = Pc::withStatusLaporanAktif()->find($validated['pc_id']);
 
         if (! $pc) {
             if ($request->expectsJson()) {
@@ -105,6 +118,21 @@ class LaporanController extends Controller
             }
 
             return back()->withInput()->with('error', 'Perangkat tidak ditemukan atau sudah dihapus.');
+        }
+
+        if ($pc->terkunciUntukLaporan()) {
+            $pesanTerkunci = $pc->sedangDalamPemeliharaan()
+                ? 'Perangkat ini sedang dalam pemeliharaan laboran sehingga belum dapat dilaporkan.'
+                : 'Perangkat ini masih memiliki laporan aktif yang sedang menunggu atau diproses. Tunggu hingga laporan tersebut selesai sebelum mengirim laporan baru.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Perangkat yang dipilih tidak dapat dilaporkan.',
+                    'errors' => ['pc_id' => [$pesanTerkunci]],
+                ], 422);
+            }
+
+            throw ValidationException::withMessages(['pc_id' => $pesanTerkunci]);
         }
 
         $foto = null;

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -57,6 +58,62 @@ class Pc extends Model
     public function laporans(): HasMany
     {
         return $this->hasMany(Laporan::class);
+    }
+
+    /**
+     * Muat penanda tiket laporan aktif per aset dalam satu query (dua subquery
+     * EXISTS) agar dropdown laporan tidak memicu N+1 di dalam loop Blade.
+     */
+    public function scopeWithStatusLaporanAktif(Builder $query): Builder
+    {
+        return $query->withExists([
+            'laporans as laporan_diproses_exists' => fn (Builder $laporan) => $laporan
+                ->where('status', Laporan::STATUS_DIPROSES),
+            'laporans as laporan_menunggu_exists' => fn (Builder $laporan) => $laporan
+                ->where('status', Laporan::STATUS_MENUNGGU),
+        ]);
+    }
+
+    /**
+     * Aset dikunci bila unit sedang pemeliharaan atau tiketnya sudah diproses
+     * laboran. Keduanya memakai penanda "sedang dalam pemeliharaan".
+     */
+    public function sedangDalamPemeliharaan(): bool
+    {
+        return $this->status === 'maintenance'
+            || (bool) ($this->laporan_diproses_exists ?? false);
+    }
+
+    /**
+     * Aset dengan tiket yang masih menunggu antrean laboran.
+     */
+    public function memilikiLaporanMenunggu(): bool
+    {
+        return (bool) ($this->laporan_menunggu_exists ?? false);
+    }
+
+    /**
+     * Apakah aset boleh dipilih pada form laporan kerusakan baru.
+     */
+    public function terkunciUntukLaporan(): bool
+    {
+        return $this->sedangDalamPemeliharaan() || $this->memilikiLaporanMenunggu();
+    }
+
+    /**
+     * Label alasan penguncian yang ditampilkan di dropdown & tombol pintas.
+     */
+    public function labelTerkunciLaporan(): ?string
+    {
+        if ($this->sedangDalamPemeliharaan()) {
+            return 'Sedang dalam pemeliharaan - tidak dapat dipilih';
+        }
+
+        if ($this->memilikiLaporanMenunggu()) {
+            return 'Laporan sedang menunggu - tidak dapat dipilih';
+        }
+
+        return null;
     }
 
     /**

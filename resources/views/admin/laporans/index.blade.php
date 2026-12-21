@@ -34,15 +34,29 @@
     actionTitle: '',
     actionCode: '',
     actionName: '',
+    actionPhoto: '',
+    actionCaption: '',
+    photoModal: false,
+    photoUrl: '',
+    photoCaption: '',
+    photoGagal: false,
     openAction(item) {
         this.actionType = item.type;
         this.actionUrl = '{{ url('/admin/laporans') }}/' + item.id + '/' + item.type;
         this.actionTitle = item.type === 'selesai' ? 'Selesaikan Laporan' : 'Proses Laporan';
         this.actionCode = item.kode;
         this.actionName = item.nama;
+        this.actionPhoto = item.foto || '';
+        this.actionCaption = item.caption || '';
         this.actionModal = true;
+    },
+    openPhoto(item) {
+        this.photoUrl = item.url;
+        this.photoCaption = item.caption || '';
+        this.photoGagal = false;
+        this.photoModal = true;
     }
-}" @keydown.escape.window="actionModal = false"
+}" @keydown.escape.window="if (photoModal) { photoModal = false } else { actionModal = false }"
      class="w-full min-w-0 max-w-full overflow-x-hidden">
 
     <!-- Filter Status -->
@@ -89,8 +103,10 @@
                 $prio = $prioritas[$laporan->kategori_masalah] ?? ['label' => $laporan->kategori_masalah, 'class' => 'bg-[#f1f5f9] text-[#475569]'];
                 $pc = $laporan->pc;
                 $meja = $pc?->nomor_meja ? ' • Meja '.$pc->nomor_meja : '';
-                $actionProses = ['id' => $laporan->id, 'type' => 'proses', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah];
-                $actionSelesai = ['id' => $laporan->id, 'type' => 'selesai', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah];
+                $fotoUrl = $laporan->foto_bukti_url;
+                $fotoCaption = ($pc->kode_pc ?? 'ASET').' • '.$laporan->kategori_masalah;
+                $actionProses = ['id' => $laporan->id, 'type' => 'proses', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah, 'foto' => $fotoUrl, 'caption' => $fotoCaption];
+                $actionSelesai = ['id' => $laporan->id, 'type' => 'selesai', 'kode' => $pc->kode_pc ?? 'ASET', 'nama' => $laporan->kategori_masalah, 'foto' => $fotoUrl, 'caption' => $fotoCaption];
             @endphp
 
             <article class="flex w-full min-w-0 flex-col gap-[10px] overflow-hidden rounded-[16px] border border-[#e2e8f0] bg-white p-[14px] shadow-[0px_2px_8px_0px_#0f17290f]">
@@ -118,6 +134,39 @@
                     <p class="mt-2 break-words rounded-[10px] bg-[#f8fafc] px-3 py-2 text-[11px] leading-relaxed text-[#475569]">
                         {{ $laporan->deskripsi }}
                     </p>
+
+                    @if ($laporan->foto_bukti)
+                        <div class="mt-2 w-full min-w-0 max-w-full" data-foto-bukti>
+                            <p class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#94a3b8]">Foto Bukti</p>
+                            <div x-data="{ gagal: false }" class="w-full min-w-0 max-w-full">
+                                <button type="button" x-show="! gagal"
+                                        @click="openPhoto(@js(['url' => $fotoUrl, 'caption' => $fotoCaption]))"
+                                        class="group flex w-full min-w-0 max-w-full touch-manipulation items-center gap-2.5 overflow-hidden rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc] p-2 text-left transition hover:border-[#bfdbfe] hover:bg-[#eff6ff]"
+                                        aria-label="Perbesar foto bukti {{ $pc->kode_pc ?? 'aset' }}">
+                                    <img src="{{ $fotoUrl }}"
+                                         alt="Foto bukti kerusakan {{ $pc->kode_pc ?? 'aset' }}"
+                                         loading="lazy" decoding="async"
+                                         x-on:error="gagal = true"
+                                         class="h-16 w-16 shrink-0 rounded-[9px] object-cover sm:h-20 sm:w-20">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block break-words text-[11px] font-semibold text-[#0f172a]">Foto Bukti Kerusakan</span>
+                                        <span class="mt-0.5 block text-[10px] font-medium text-[#1e40af]">Klik untuk memperbesar</span>
+                                    </span>
+                                    <svg class="h-4 w-4 shrink-0 text-[#64748b] transition group-hover:text-[#1e40af]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle cx="11" cy="11" r="7"></circle>
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5M11 8v6M8 11h6"></path>
+                                    </svg>
+                                </button>
+                                <div x-show="gagal" x-cloak style="display: none;"
+                                     class="flex w-full min-w-0 max-w-full items-center gap-2 rounded-[12px] border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[11px] text-[#64748b]">
+                                    <svg class="h-4 w-4 shrink-0 text-[#94a3b8]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4l16 16M4 8.5A1.5 1.5 0 015.5 7h1.6a1.5 1.5 0 001.2-.6l.9-1.2A1.5 1.5 0 0110.4 4h3.2a1.5 1.5 0 011.2.6l.9 1.2a1.5 1.5 0 001.2.6h1.6A1.5 1.5 0 0120 7.9v9.6a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5V8.5z"></path>
+                                    </svg>
+                                    <span class="min-w-0 break-words">Foto tidak dapat dimuat</span>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 @if ($laporan->catatan_laboran)
@@ -194,6 +243,35 @@
                 </button>
             </div>
 
+            <template x-if="actionPhoto">
+                <div class="mb-4 w-full min-w-0 max-w-full">
+                    <p class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#94a3b8]">Foto Bukti</p>
+                    <div x-data="{ gagal: false }" class="w-full min-w-0 max-w-full">
+                        <button type="button" x-show="! gagal"
+                                @click="openPhoto({ url: actionPhoto, caption: actionCaption })"
+                                class="group flex w-full min-w-0 max-w-full touch-manipulation items-center gap-2.5 overflow-hidden rounded-[12px] border border-[#e2e8f0] bg-[#f8fafc] p-2 text-left transition hover:border-[#bfdbfe] hover:bg-[#eff6ff]"
+                                aria-label="Perbesar foto bukti laporan">
+                            <img :src="actionPhoto" alt="Foto bukti kerusakan"
+                                 loading="lazy" decoding="async"
+                                 x-on:error="gagal = true"
+                                 class="h-16 w-16 shrink-0 rounded-[9px] object-cover sm:h-20 sm:w-20">
+                            <span class="min-w-0 flex-1">
+                                <span class="block break-words text-[11px] font-semibold text-[#0f172a]">Foto Bukti Kerusakan</span>
+                                <span class="mt-0.5 block text-[10px] font-medium text-[#1e40af]">Klik untuk memperbesar</span>
+                            </span>
+                            <svg class="h-4 w-4 shrink-0 text-[#64748b] transition group-hover:text-[#1e40af]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"></circle>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5M11 8v6M8 11h6"></path>
+                            </svg>
+                        </button>
+                        <div x-show="gagal" x-cloak style="display: none;"
+                             class="flex w-full min-w-0 max-w-full items-center gap-2 rounded-[12px] border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[11px] text-[#64748b]">
+                            <span class="min-w-0 break-words">Foto tidak dapat dimuat</span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
             <form :action="actionUrl" method="POST" @submit="submitting = true" class="w-full min-w-0 space-y-4">
                 @csrf
                 <div class="min-w-0">
@@ -226,6 +304,36 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Lightbox Foto Bukti -->
+    <div x-show="photoModal" x-cloak style="display: none;"
+         @click.self="photoModal = false"
+         class="fixed inset-0 z-[80] flex items-center justify-center bg-[#0f172a]/80 p-3 backdrop-blur-sm sm:p-4"
+         role="dialog" aria-modal="true" aria-label="Pratinjau foto bukti kerusakan">
+        <div class="flex max-h-[90vh] w-full max-w-2xl min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div class="flex w-full min-w-0 items-start justify-between gap-3 border-b border-[#e2e8f0] px-4 py-3">
+                <div class="min-w-0 flex-1">
+                    <p class="break-words text-sm font-bold text-[#0f172a]">Foto Bukti Kerusakan</p>
+                    <p class="mt-0.5 break-words text-[11px] text-[#64748b]" x-text="photoCaption"></p>
+                </div>
+                <button type="button" @click="photoModal = false"
+                        class="flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition hover:bg-slate-200"
+                        aria-label="Tutup pratinjau foto">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div class="min-h-0 w-full min-w-0 flex-1 overflow-auto bg-[#0f172a] p-3">
+                <img x-show="! photoGagal" :src="photoUrl" alt="Foto bukti kerusakan"
+                     x-on:error="photoGagal = true"
+                     class="mx-auto max-h-[70vh] w-auto max-w-full rounded-lg object-contain">
+                <p x-show="photoGagal" x-cloak style="display: none;" class="py-10 text-center text-xs font-semibold text-slate-200">
+                    Foto tidak dapat dimuat
+                </p>
+            </div>
         </div>
     </div>
 </div>

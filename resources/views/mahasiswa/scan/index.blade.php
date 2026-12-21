@@ -178,13 +178,29 @@
                         </span>
                     </template>
 
-                    <a :href="hasil ? hasil.aksi.lapor : '#'"
-                       class="flex items-center justify-center gap-1.5 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 text-[11px] font-bold text-[#b91c1c] transition hover:bg-red-100">
-                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                        </svg>
-                        Laporkan Kerusakan
-                    </a>
+                    <template x-if="hasil?.aksi?.boleh_lapor">
+                        <a :href="hasil.aksi.lapor"
+                           class="flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 text-[11px] font-bold text-[#b91c1c] transition hover:bg-red-100">
+                            <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                            </svg>
+                            <span class="min-w-0 break-words">Laporkan Kerusakan</span>
+                        </a>
+                    </template>
+
+                    <template x-if="hasil && ! hasil?.aksi?.boleh_lapor">
+                        <div aria-disabled="true"
+                             class="flex min-w-0 flex-col items-center justify-center gap-1 rounded-[10px] border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-2.5 text-center text-[11px] font-bold text-[#94a3b8]">
+                            <span class="inline-flex min-w-0 items-center justify-center gap-1.5">
+                                <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                                </svg>
+                                <span class="min-w-0 break-words">Laporkan Kerusakan</span>
+                            </span>
+                            <span class="min-w-0 break-words text-[9px] font-semibold leading-snug text-[#b45309]"
+                                  x-text="hasil.aksi.alasan_lapor"></span>
+                        </div>
+                    </template>
                 </div>
 
                 <button type="button" @click="reset()"

@@ -44,7 +44,9 @@ class ScanController extends Controller
     {
         $kodeBersih = $this->extractKode($kode);
 
-        $pc = Pc::whereRaw('LOWER(kode_pc) = ?', [strtolower($kodeBersih)])->first();
+        $pc = Pc::withStatusLaporanAktif()
+            ->whereRaw('LOWER(kode_pc) = ?', [strtolower($kodeBersih)])
+            ->first();
 
         if (! $pc) {
             return [
@@ -73,7 +75,9 @@ class ScanController extends Controller
                 'pinjam' => $pc->status === 'tersedia'
                     ? route('mahasiswa.katalog.show', $pc)
                     : null,
-                'lapor' => route('mahasiswa.laporan.index', ['pc' => $pc->id]),
+                'lapor' => route('mahasiswa.laporan.index', ['pc_id' => $pc->id]),
+                'boleh_lapor' => ! $pc->terkunciUntukLaporan(),
+                'alasan_lapor' => $pc->labelTerkunciLaporan(),
             ],
         ];
     }

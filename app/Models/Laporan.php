@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Laporan extends Model
 {
-    public const STATUSES = ['menunggu', 'diproses', 'selesai'];
+    public const STATUS_MENUNGGU = 'menunggu';
+
+    public const STATUS_DIPROSES = 'diproses';
+
+    public const STATUS_SELESAI = 'selesai';
+
+    /**
+     * Status tiket yang masih dianggap aktif dan mengunci aset dari laporan baru.
+     *
+     * @var list<string>
+     */
+    public const STATUS_AKTIF = [self::STATUS_MENUNGGU, self::STATUS_DIPROSES];
+
+    public const STATUSES = [self::STATUS_MENUNGGU, self::STATUS_DIPROSES, self::STATUS_SELESAI];
 
     public const KATEGORI_MASALAH = [
         'Hardware',
@@ -36,6 +50,20 @@ class Laporan extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * URL publik foto bukti kerusakan.
+     *
+     * Foto disimpan sebagai path relatif (`uploads/laporan/...`) di direktori
+     * publik, sehingga sisi mahasiswa dan laboran memakai pembentukan URL yang
+     * sama melalui accessor ini.
+     */
+    protected function fotoBuktiUrl(): Attribute
+    {
+        return Attribute::get(
+            fn (): ?string => $this->foto_bukti ? asset($this->foto_bukti) : null,
+        );
     }
 
     public function pc(): BelongsTo

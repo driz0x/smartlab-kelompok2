@@ -5,6 +5,27 @@
 @section('content')
 @php
     $pcTerpilih = $pcTerpilih ?? null;
+    $pcTerkunci = $pcTerkunci ?? null;
+
+    $oldPcId = old('pc_id');
+    $oldPc = ($oldPcId !== null && $oldPcId !== '')
+        ? $pcs->first(fn ($pc) => (string) $pc->id === (string) $oldPcId)
+        : null;
+
+    if ($oldPc && $oldPc->terkunciUntukLaporan()) {
+        if (! $pcTerpilih) {
+            $pcTerkunci = $pcTerkunci ?? $oldPc;
+        }
+        $oldPcId = null;
+    }
+
+    if ($pcTerpilih && $pcTerpilih->terkunciUntukLaporan()) {
+        $pcTerkunci = $pcTerpilih;
+        $pcTerpilih = null;
+    }
+
+    $asetTerkunci = $pcTerkunci;
+    $nilaiPcTerpilih = $oldPcId ?: ($pcTerpilih?->id);
 @endphp
 
 @include('mahasiswa.partials.confetti-style')
@@ -14,7 +35,7 @@
         'tampilError' => $errors->any(),
         'errorAwal' => $errors->all(),
         'redirectUrl' => route('mahasiswa.laporan.index'),
-    ]))" class="space-y-4">
+    ]))" class="w-full max-w-full min-w-0 space-y-4 overflow-x-hidden">
     <section class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h1 class="text-lg font-extrabold text-[#0f172a] md:text-xl">Pemeliharaan &amp; Laporan Kerusakan</h1>
@@ -30,10 +51,10 @@
         </a>
     </section>
 
-    <div class="grid gap-4 lg:grid-cols-5">
+    <div class="grid w-full max-w-full min-w-0 gap-4 lg:grid-cols-5">
         <!-- Formulir -->
-        <section class="lg:col-span-3">
-            <div class="rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] sm:p-5">
+        <section class="min-w-0 lg:col-span-3">
+            <div class="w-full max-w-full min-w-0 rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f] sm:p-5">
                 <div class="flex items-start gap-3">
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#fef2f2] text-[#b91c1c]">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -60,11 +81,25 @@
                     </div>
 
                     <!-- Perangkat -->
-                    <div>
+                    <div class="min-w-0">
                         <label for="pc_id" class="mb-1 block text-[11px] font-semibold text-[#475569]">Perangkat</label>
 
+                        @if ($asetTerkunci)
+                            <div role="alert"
+                                 class="mb-2 flex w-full max-w-full min-w-0 items-start gap-2 rounded-[10px] border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[10.5px] leading-relaxed text-[#92400e]">
+                                <svg class="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                                </svg>
+                                <p class="min-w-0 flex-1 break-words">
+                                    <span class="font-bold">{{ $asetTerkunci->kode_pc }} — {{ $asetTerkunci->nama_perangkat }}</span>
+                                    sedang {{ $asetTerkunci->sedangDalamPemeliharaan() ? 'dalam pemeliharaan laboran' : 'menunggu penanganan laporan aktif' }}
+                                    sehingga tidak dapat dipilih untuk laporan baru. Silakan pilih perangkat lain yang tersedia.
+                                </p>
+                            </div>
+                        @endif
+
                         @if ($pcTerpilih)
-                            <div class="flex items-center gap-3 rounded-[10px] border border-[#dbeafe] bg-[#eff6ff] p-3">
+                            <div class="flex w-full max-w-full min-w-0 items-center gap-3 rounded-[10px] border border-[#dbeafe] bg-[#eff6ff] p-3">
                                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white text-[#1e40af]">
                                     <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                                         <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -72,26 +107,30 @@
                                     </svg>
                                 </span>
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate text-[12px] font-bold text-[#0f2e6b]">{{ $pcTerpilih->nama_perangkat }}</p>
-                                    <p class="truncate text-[10px] text-[#475569]">
+                                    <p class="break-words text-[12px] font-bold text-[#0f2e6b]">{{ $pcTerpilih->nama_perangkat }}</p>
+                                    <p class="break-words text-[10px] text-[#475569]">
                                         {{ $pcTerpilih->kode_pc }} &bull; {{ $pcTerpilih->lokasi }}@if ($pcTerpilih->nomor_meja) &bull; Meja {{ $pcTerpilih->nomor_meja }} @endif
                                     </p>
                                 </div>
                             </div>
-                            <input type="hidden" name="pc_id" value="{{ old('pc_id', $pcTerpilih->id) }}">
+                            <input type="hidden" name="pc_id" value="{{ $nilaiPcTerpilih }}">
                             <a href="{{ route('mahasiswa.laporan.index') }}" class="mt-1.5 inline-block text-[10px] font-semibold text-[#1e40af] hover:underline">
                                 Ganti perangkat
                             </a>
                         @else
-                            <select id="pc_id" name="pc_id" required
-                                    class="w-full rounded-[10px] border-[#e2e8f0] text-[12px] text-[#0f172a] focus:border-[#1e40af] focus:ring-[#1e40af]">
+                            <select id="pc_id" name="pc_id" required aria-describedby="pc_id_bantuan"
+                                    class="block w-full max-w-full min-w-0 rounded-[10px] border-[#e2e8f0] text-[12px] text-[#0f172a] focus:border-[#1e40af] focus:ring-[#1e40af]">
                                 <option value="">Pilih perangkat yang bermasalah…</option>
                                 @foreach ($pcs as $pc)
-                                    <option value="{{ $pc->id }}" {{ (string) old('pc_id') === (string) $pc->id ? 'selected' : '' }}>
-                                        {{ $pc->kode_pc }} — {{ $pc->nama_perangkat }} ({{ $pc->lokasi }})
-                                    </option>
+                                    @php
+                                        $alasanKunci = $pc->labelTerkunciLaporan();
+                                    @endphp
+                                    <option value="{{ $pc->id }}" @disabled($alasanKunci !== null) {{ $alasanKunci === null && (string) $oldPcId === (string) $pc->id ? 'selected' : '' }}>{{ $pc->kode_pc }} — {{ $pc->nama_perangkat }} ({{ $pc->lokasi }})@if ($alasanKunci) [{{ $alasanKunci }}]@endif</option>
                                 @endforeach
                             </select>
+                            <p id="pc_id_bantuan" class="mt-1 w-full max-w-full break-words text-[10px] leading-relaxed text-[#94a3b8]">
+                                Perangkat yang sedang dalam pemeliharaan atau masih memiliki laporan aktif (menunggu/diproses) dikunci sementara untuk mencegah laporan ganda.
+                            </p>
                         @endif
                     </div>
 
@@ -188,7 +227,7 @@
         </section>
 
         <!-- Riwayat Laporan -->
-        <section class="lg:col-span-2">
+        <section class="min-w-0 lg:col-span-2">
             <div class="mb-2 flex items-center justify-between">
                 <h2 class="text-sm font-bold text-[#0f172a]">Riwayat Laporan</h2>
                 <span class="text-[10px] text-[#94a3b8]">{{ $counts['total'] }} laporan</span>
@@ -220,10 +259,10 @@
                             @include('mahasiswa.partials.status-laporan', ['status' => $laporan->status])
                         </div>
 
-                        <p class="mt-1.5 text-[11px] leading-relaxed text-[#475569]">{{ $laporan->deskripsi }}</p>
+                        <p class="mt-1.5 break-words text-[11px] leading-relaxed text-[#475569]">{{ $laporan->deskripsi }}</p>
 
                         @if ($laporan->foto_bukti)
-                            <a href="{{ asset($laporan->foto_bukti) }}" target="_blank" rel="noopener"
+                            <a href="{{ $laporan->foto_bukti_url }}" target="_blank" rel="noopener"
                                class="mt-2 inline-flex items-center gap-1.5 rounded-[8px] bg-[#f1f5f9] px-2.5 py-1.5 text-[10px] font-semibold text-[#475569] hover:bg-slate-200">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 8.5A1.5 1.5 0 015.5 7h1.6a1.5 1.5 0 001.2-.6l.9-1.2A1.5 1.5 0 0110.4 4h3.2a1.5 1.5 0 011.2.6l.9 1.2a1.5 1.5 0 001.2.6h1.6A1.5 1.5 0 0120 7.9v9.6a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5V8.5z" />
