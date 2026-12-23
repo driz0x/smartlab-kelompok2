@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\MediaUploadException;
 use App\Http\Controllers\Controller;
 use App\Models\Pc;
+use App\Services\MediaUploadService;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PcController extends Controller
 {
+    public function __construct(private readonly MediaUploadService $mediaUploadService) {}
+
     public function index(Request $request)
     {
         $query = Pc::query();
@@ -59,7 +63,7 @@ class PcController extends Controller
         unset($validated['gambar'], $validated['hapus_gambar']);
 
         if ($gambar instanceof UploadedFile) {
-            $validated['gambar'] = $this->simpanGambar($gambar, $validated['kode_pc']);
+            $validated['gambar'] = $this->unggahGambar($gambar, $validated['kode_pc']);
         }
 
         $pc = Pc::create($validated);
@@ -85,10 +89,11 @@ class PcController extends Controller
         unset($validated['gambar'], $validated['hapus_gambar']);
 
         if ($gambar instanceof UploadedFile) {
-            $this->hapusGambarLama($pc->gambar);
-            $validated['gambar'] = $this->simpanGambar($gambar, $validated['kode_pc']);
+            $gambarBaru = $this->unggahGambar($gambar, $validated['kode_pc']);
+            $this->mediaUploadService->delete($pc->gambar);
+            $validated['gambar'] = $gambarBaru;
         } elseif ($hapusGambar) {
-            $this->hapusGambarLama($pc->gambar);
+            $this->mediaUploadService->delete($pc->gambar);
             $validated['gambar'] = null;
         }
 
@@ -141,6 +146,8 @@ class PcController extends Controller
             $keterangan = "Menghapus permanen aset {$kode} tanpa riwayat transaksi.";
         }
 
+        $this->mediaUploadService->delete($pc->gambar);
+
         ActivityLogger::record('hapus_aset', Pc::class, $pc->id, $keterangan);
 
         return redirect()
@@ -173,41 +180,23 @@ class PcController extends Controller
             'gambar.image' => 'Berkas foto aset harus berupa gambar.',
             'gambar.mimes' => 'Format foto aset harus JPG, PNG, atau WEBP.',
             'gambar.max' => 'Ukuran foto aset maksimal 3 MB.',
+            'gambar.uploaded' => 'Foto aset gagal diunggah. Pastikan ukuran berkas tidak melebihi batas unggah server.',
         ]);
     }
 
     /**
-     * Simpan foto aset ke public/uploads/assets agar tidak bergantung
-     * pada `php artisan storage:link` (ramah lingkungan Windows/XAMPP).
+     * Simpan foto aset melalui Supabase Storage atau fallback lokal.
+     *
+     * @throws ValidationException
      */
-    private function simpanGambar(UploadedFile $file, string $kodeAset): string
+    private function unggahGambar(UploadedFile $file, string $kodeAset): string
     {
-        $folder = public_path('uploads/assets');
-
-        if (! is_dir($folder)) {
-            mkdir($folder, 0775, true);
-        }
-
-        $ekstensi = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        $nama = Str::slug($kodeAset).'-'.now()->format('YmdHis').'-'.Str::lower(Str::random(6)).'.'.$ekstensi;
-
-        $file->move($folder, $nama);
-
-        return 'uploads/assets/'.$nama;
-    }
-
-    private function hapusGambarLama(?string $gambar): void
-    {
-        $gambar = trim((string) $gambar);
-
-        if ($gambar === '' || ! str_starts_with($gambar, 'uploads/assets/')) {
-            return;
-        }
-
-        $path = public_path($gambar);
-
-        if (is_file($path)) {
-            @unlink($path);
+        try {
+            return $this->mediaUploadService->upload($file, 'assets', $kodeAset);
+        } catch (MediaUploadException $exception) {
+            throw ValidationException::withMessages([
+                'gambar' => 'Foto aset gagal diunggah ke penyimpanan. Silakan coba lagi.',
+            ]);
         }
     }
 }

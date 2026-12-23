@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Mahasiswa;
 
+use App\Exceptions\MediaUploadException;
 use App\Http\Controllers\Controller;
 use App\Models\Laporan;
 use App\Models\Pc;
 use App\Models\User;
+use App\Services\MediaUploadService;
 use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use App\Support\TanggalIndonesia;
@@ -13,12 +15,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class LaporanController extends Controller
 {
+    public function __construct(private readonly MediaUploadService $mediaUploadService) {}
+
     public function index(Request $request)
     {
         $user = Auth::user();
@@ -94,6 +97,7 @@ class LaporanController extends Controller
                 'foto_bukti.image' => 'Foto bukti harus berupa gambar.',
                 'foto_bukti.mimes' => 'Foto bukti harus berformat JPG, PNG, atau WEBP.',
                 'foto_bukti.max' => 'Ukuran foto bukti maksimal 5 MB.',
+                'foto_bukti.uploaded' => 'Foto bukti gagal diunggah. Pastikan ukuran berkas tidak melebihi batas unggah server.',
             ]);
         } catch (ValidationException $exception) {
             // Submit asinkron: kirim daftar error agar form & pratinjau foto tetap utuh.
@@ -138,10 +142,24 @@ class LaporanController extends Controller
         $foto = null;
 
         if ($request->hasFile('foto_bukti')) {
-            $file = $request->file('foto_bukti');
-            $nama = 'laporan-'.$pc->kode_pc.'-'.now()->format('YmdHis').'-'.Str::random(6).'.'.$file->getClientOriginalExtension();
-            $file->move(public_path('uploads/laporan'), $nama);
-            $foto = 'uploads/laporan/'.$nama;
+            try {
+                $foto = $this->mediaUploadService->upload(
+                    $request->file('foto_bukti'),
+                    'laporan',
+                    'laporan-'.$pc->kode_pc,
+                );
+            } catch (MediaUploadException $exception) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Periksa kembali data laporan kerusakan Anda.',
+                        'errors' => ['foto_bukti' => ['Foto bukti gagal diunggah ke penyimpanan. Silakan coba lagi.']],
+                    ], 422);
+                }
+
+                throw ValidationException::withMessages([
+                    'foto_bukti' => 'Foto bukti gagal diunggah ke penyimpanan. Silakan coba lagi.',
+                ]);
+            }
         }
 
         $laporan = DB::transaction(function () use ($validated, $pc, $foto) {

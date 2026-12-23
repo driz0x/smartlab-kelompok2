@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class Laporan extends Model
 {
@@ -61,9 +62,19 @@ class Laporan extends Model
      */
     protected function fotoBuktiUrl(): Attribute
     {
-        return Attribute::get(
-            fn (): ?string => $this->foto_bukti ? asset($this->foto_bukti) : null,
-        );
+        return Attribute::get(function (): ?string {
+            $foto = trim((string) $this->foto_bukti);
+
+            if ($foto === '') {
+                return null;
+            }
+
+            if (Str::startsWith(strtolower($foto), ['http://', 'https://'])) {
+                return $foto;
+            }
+
+            return asset($foto);
+        });
     }
 
     public function pc(): BelongsTo

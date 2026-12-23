@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Pc extends Model
 {
@@ -125,6 +126,10 @@ class Pc extends Model
         $gambar = trim((string) ($this->attributes['gambar'] ?? ''));
 
         if ($gambar !== '') {
+            if (Str::startsWith(strtolower($gambar), ['http://', 'https://'])) {
+                return $gambar;
+            }
+
             $kandidat = str_contains($gambar, '/')
                 ? [$gambar]
                 : ['uploads/assets/'.$gambar, 'images/assets/'.$gambar];
