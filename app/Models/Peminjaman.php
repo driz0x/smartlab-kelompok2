@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Notifier;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -20,6 +21,16 @@ class Peminjaman extends Model
     ];
 
     public const ZONA_WAKTU = 'Asia/Jakarta';
+
+    /**
+     * Interval minimal sinkronisasi status waktu pada request GET biasa (detik).
+     */
+    public const INTERVAL_SINKRONISASI_WAKTU_DETIK = 30;
+
+    /**
+     * Key session untuk menyimpan timestamp sinkronisasi terakhir.
+     */
+    public const SESSION_SINKRONISASI_WAKTU = 'smartlab_last_time_sync';
 
     protected $table = 'peminjamans';
 
@@ -189,14 +200,51 @@ class Peminjaman extends Model
     }
 
     /**
+     * Ambil session dari request aktif (null saat dipanggil di CLI/test tanpa request).
+     */
+    private static function sesiRequestAktif(): ?Session
+    {
+        if (! app()->bound('request')) {
+            return null;
+        }
+
+        $request = request();
+
+        return $request && $request->hasSession() ? $request->session() : null;
+    }
+
+    /**
      * Sinkronkan status peminjaman berdasarkan waktu WIB secara aman & idempoten:
      * - disetujui -> aktif saat waktu mulai tiba
      * - kirim pengingat hampir habis sekali
      * - kirim peringatan waktu habis sekali (mahasiswa & laboran)
+     *
+     * Pada request GET biasa, sinkronisasi dibatasi maksimal sekali per 30 detik
+     * menggunakan timestamp di session agar tidak membebani database di setiap
+     * perpindahan halaman. Gunakan $paksa = true pada aksi/submit/persetujuan
+     * bila status terbaru harus dipastikan langsung.
      */
-    public static function sinkronkanStatusWaktu(): void
+    public static function sinkronkanStatusWaktu(bool $paksa = false): void
     {
         $sekarang = now(self::ZONA_WAKTU);
+        $session = self::sesiRequestAktif();
+        $request = app()->bound('request') ? request() : null;
+        $requestGet = $request !== null && $request->isMethod('GET');
+        $timestampSekarang = $sekarang->getTimestamp();
+
+        if (! $paksa && $requestGet && $session) {
+            $terakhir = (int) $session->get(self::SESSION_SINKRONISASI_WAKTU, 0);
+            $selisih = $timestampSekarang - $terakhir;
+
+            if ($terakhir > 0 && $selisih >= 0 && $selisih < self::INTERVAL_SINKRONISASI_WAKTU_DETIK) {
+                return;
+            }
+        }
+
+        if ($session) {
+            $session->put(self::SESSION_SINKRONISASI_WAKTU, $timestampSekarang);
+        }
+
         $kolomDasar = ['id', 'user_id', 'pc_id', 'kode_booking', 'tanggal_pinjam', 'jam_mulai', 'jam_selesai', 'status'];
 
         $calonAktif = static::query()

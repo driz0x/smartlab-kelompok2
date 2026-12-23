@@ -13,6 +13,36 @@
     <!-- Scripts & Tailwind -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
+    {{-- Prefetch navigasi internal (prefetch saja, tanpa prerender, agar polling/modal tetap aman) --}}
+    <script type="speculationrules">
+        {
+            "prefetch": [
+                {
+                    "source": "document",
+                    "where": {
+                        "and": [
+                            { "href_matches": "/*" },
+                            { "not": { "href_matches": "/logout" } },
+                            { "not": { "href_matches": "/logout/*" } },
+                            { "not": { "href_matches": "/scan" } },
+                            { "not": { "href_matches": "/scan/*" } },
+                            { "not": { "href_matches": "/admin/laporans/*/proses" } },
+                            { "not": { "href_matches": "/admin/laporans/*/selesai" } },
+                            { "not": { "href_matches": "/admin/peminjamans/*/setujui" } },
+                            { "not": { "href_matches": "/admin/peminjamans/*/tolak" } },
+                            { "not": { "href_matches": "/admin/peminjamans/*/selesai" } },
+                            { "not": { "href_matches": "/peminjamans/*/batalkan" } },
+                            { "not": { "href_matches": "/peminjamans/*/selesai" } },
+                            { "not": { "href_matches": "/admin/pcs/*/status" } },
+                            { "not": { "href_matches": "/profil/password" } }
+                        ]
+                    },
+                    "eagerness": "moderate"
+                }
+            ]
+        }
+    </script>
+
     @stack('styles')
 
     <style>
@@ -41,6 +71,11 @@
     </style>
 </head>
 <body class="w-full max-w-full overflow-x-hidden bg-[#f8fafc] text-[#0f172a] antialiased" style="font-family: 'Plus Jakarta Sans', sans-serif;">
+{{-- Progress bar tipis navigasi halaman --}}
+<div id="smartlab-route-progress"
+     aria-hidden="true"
+     class="pointer-events-none fixed top-0 left-0 z-[100] h-0.5 w-0 bg-gradient-to-r from-[#1e40af] to-[#3b82f6] opacity-0 transition-[width,opacity] duration-300 ease-out"
+     style="width: 0; opacity: 0;"></div>
 @php
     $menu = [
         [

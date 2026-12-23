@@ -167,6 +167,8 @@ class PeminjamanController extends Controller
 
     public function store(Request $request)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         try {
             $peminjaman = $this->buatPengajuan($request);
         } catch (ValidationException $exception) {
@@ -318,6 +320,8 @@ class PeminjamanController extends Controller
 
     public function cancel(Peminjaman $peminjaman)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         $this->pastikanMilikSendiri($peminjaman);
 
         if (! $peminjaman->bisaDibatalkan()) {
@@ -351,6 +355,8 @@ class PeminjamanController extends Controller
 
     public function complete(Peminjaman $peminjaman)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         $this->pastikanMilikSendiri($peminjaman);
 
         if (! $peminjaman->bisaDiselesaikan()) {

@@ -293,7 +293,7 @@ class MahasiswaModuleTest extends TestCase
         try {
             Carbon::setTestNow(Carbon::parse('2026-12-16 09:00:00', 'Asia/Jakarta'));
 
-            Peminjaman::sinkronkanStatusWaktu();
+            Peminjaman::sinkronkanStatusWaktu(true);
 
             $peminjaman->refresh();
 
@@ -311,6 +311,60 @@ class MahasiswaModuleTest extends TestCase
                 ->assertOk()
                 ->assertSee('Selesaikan Sesi')
                 ->assertSee('smartlabSesiTimer', false);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_sinkronisasi_waktu_dibatasi_30_detik_pada_request_get(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-004',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'disetujui',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        try {
+            $waktuMulai = Carbon::parse('2026-12-16 09:00:00', 'Asia/Jakarta');
+            Carbon::setTestNow($waktuMulai);
+
+            $this->actingAs($user)
+                ->withSession([
+                    Peminjaman::SESSION_SINKRONISASI_WAKTU => $waktuMulai->getTimestamp(),
+                ])
+                ->get(route('home'))
+                ->assertOk()
+                ->assertSessionHas(
+                    Peminjaman::SESSION_SINKRONISASI_WAKTU,
+                    $waktuMulai->getTimestamp()
+                );
+
+            // Masih dalam interval 30 detik: pengecekan DB dilewati.
+            $this->assertSame('disetujui', $peminjaman->fresh()->status);
+
+            Carbon::setTestNow(
+                $waktuMulai->copy()->addSeconds(Peminjaman::INTERVAL_SINKRONISASI_WAKTU_DETIK)
+            );
+
+            $this->actingAs($user)
+                ->withSession([
+                    Peminjaman::SESSION_SINKRONISASI_WAKTU => $waktuMulai->getTimestamp(),
+                ])
+                ->get(route('home'))
+                ->assertOk();
+
+            $this->assertSame('aktif', $peminjaman->fresh()->status);
         } finally {
             Carbon::setTestNow();
         }
@@ -338,8 +392,8 @@ class MahasiswaModuleTest extends TestCase
         try {
             Carbon::setTestNow(Carbon::parse('2026-12-16 09:04:30', 'Asia/Jakarta'));
 
-            Peminjaman::sinkronkanStatusWaktu();
-            Peminjaman::sinkronkanStatusWaktu();
+            Peminjaman::sinkronkanStatusWaktu(true);
+            Peminjaman::sinkronkanStatusWaktu(true);
 
             $this->assertSame(
                 1,
@@ -354,8 +408,8 @@ class MahasiswaModuleTest extends TestCase
 
             Carbon::setTestNow(Carbon::parse('2026-12-16 09:06:00', 'Asia/Jakarta'));
 
-            Peminjaman::sinkronkanStatusWaktu();
-            Peminjaman::sinkronkanStatusWaktu();
+            Peminjaman::sinkronkanStatusWaktu(true);
+            Peminjaman::sinkronkanStatusWaktu(true);
 
             $this->assertSame(
                 1,

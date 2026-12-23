@@ -86,6 +86,8 @@ class PeminjamanController extends Controller
 
     public function approve(Peminjaman $peminjaman)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         if ($peminjaman->status !== 'menunggu') {
             return back()->with('error', "Pengajuan {$peminjaman->kode_booking} sudah diproses sebelumnya.");
         }
@@ -169,6 +171,8 @@ class PeminjamanController extends Controller
      */
     public function complete(Peminjaman $peminjaman)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         if ($peminjaman->status !== 'aktif') {
             return back()->with('error', 'Hanya peminjaman berstatus aktif yang dapat ditandai selesai.');
         }
@@ -213,6 +217,8 @@ class PeminjamanController extends Controller
 
     public function reject(Request $request, Peminjaman $peminjaman)
     {
+        Peminjaman::sinkronkanStatusWaktu(true);
+
         $validated = $request->validate([
             'alasan_penolakan' => ['required', 'string', 'max:500'],
         ], [
