@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\NomorWhatsApp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -49,14 +50,18 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'nim_nip' => ['required', 'string', 'max:50', 'unique:users,nim_nip'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'no_whatsapp' => ['nullable', 'string', 'max:25', new NomorWhatsApp],
             'role' => ['required', Rule::in(['mahasiswa', 'laboran'])],
             'password' => ['required', 'string', 'min:8'],
+        ], [
+            'no_whatsapp.max' => 'Nomor WhatsApp maksimal 25 karakter.',
         ]);
 
         User::create([
             'name' => $validated['name'],
             'nim_nip' => $validated['nim_nip'],
             'email' => $validated['email'],
+            'no_whatsapp' => $validated['no_whatsapp'] ?? null,
             'role' => $validated['role'],
             'password' => Hash::make($validated['password']),
         ]);
@@ -70,8 +75,11 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'nim_nip' => ['required', 'string', 'max:50', Rule::unique('users', 'nim_nip')->ignore($user->id)],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'no_whatsapp' => ['nullable', 'string', 'max:25', new NomorWhatsApp],
             'role' => ['required', Rule::in(['mahasiswa', 'laboran'])],
             'password' => ['nullable', 'string', 'min:8'],
+        ], [
+            'no_whatsapp.max' => 'Nomor WhatsApp maksimal 25 karakter.',
         ]);
 
         $data = [
@@ -80,6 +88,10 @@ class UserController extends Controller
             'email' => $validated['email'],
             'role' => $validated['role'],
         ];
+
+        if (array_key_exists('no_whatsapp', $validated)) {
+            $data['no_whatsapp'] = $validated['no_whatsapp'];
+        }
 
         if (! empty($validated['password'])) {
             $data['password'] = Hash::make($validated['password']);

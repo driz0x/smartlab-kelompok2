@@ -54,6 +54,39 @@
             </div>
         </section>
 
+        <!-- Nomor WhatsApp -->
+        <section class="rounded-[16px] border border-[#e2e8f0] bg-white p-4 shadow-[0px_2px_8px_0px_#0f17290f]">
+            <div class="min-w-0">
+                <h2 class="text-[12px] font-bold text-[#0f172a]">Nomor WhatsApp</h2>
+                <p class="mt-0.5 break-words text-[10px] text-[#94a3b8]">
+                    Isi nomor WhatsApp aktif agar Anda menerima notifikasi persetujuan peminjaman dan laporan kerusakan.
+                </p>
+            </div>
+
+            <form method="POST" action="{{ route('mahasiswa.profile.update') }}" class="mt-3 flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-start">
+                @csrf
+                @method('PATCH')
+
+                <div class="min-w-0 flex-1">
+                    <label for="no_whatsapp" class="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#64748b]">
+                        Nomor WhatsApp <span class="font-medium normal-case tracking-normal text-[#94a3b8]">(Opsional)</span>
+                    </label>
+                    <input type="tel" id="no_whatsapp" name="no_whatsapp"
+                           value="{{ old('no_whatsapp', $user->no_whatsapp) }}"
+                           maxlength="25" autocomplete="tel" placeholder="Contoh: 081234567890"
+                           class="w-full min-w-0 rounded-[12px] border-[#e2e8f0] text-[12px] focus:border-[#1e40af] focus:ring-[#1e40af]">
+                    @error('no_whatsapp')
+                        <p class="mt-1 text-[10.5px] font-medium text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <button type="submit"
+                        class="inline-flex w-full shrink-0 touch-manipulation items-center justify-center rounded-[12px] bg-[#1e40af] px-4 py-2.5 text-[11.5px] font-bold text-white transition hover:bg-[#1d4ed8] sm:mt-[22px] sm:w-auto">
+                    Simpan Nomor
+                </button>
+            </form>
+        </section>
+
         <!-- Statistik -->
         <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             @foreach ([

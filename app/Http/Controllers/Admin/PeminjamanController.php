@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Pc;
 use App\Models\Peminjaman;
+use App\Services\WhatsAppService;
 use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use Illuminate\Http\Request;
@@ -163,6 +164,19 @@ class PeminjamanController extends Controller
             );
         });
 
+        $peminjaman->refresh()->loadMissing(['pc', 'user']);
+        $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
+        $kodeAset = $peminjaman->pc->kode_pc ?? '-';
+        $statusLabel = $peminjaman->status === 'aktif' ? 'Disetujui (sesi aktif)' : 'Disetujui';
+
+        WhatsAppService::kirimKePengguna(
+            $peminjaman->user,
+            "Status peminjaman: {$statusLabel}\n"
+            ."Kode booking: {$peminjaman->kode_booking}\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            .'Lihat peminjaman: '.WhatsAppService::tautan('/peminjaman'),
+        );
+
         return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil disetujui.");
     }
 
@@ -213,6 +227,18 @@ class PeminjamanController extends Controller
             );
         });
 
+        $peminjaman->refresh()->loadMissing(['pc', 'user']);
+        $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
+        $kodeAset = $peminjaman->pc->kode_pc ?? '-';
+
+        WhatsAppService::kirimKePengguna(
+            $peminjaman->user,
+            "Status peminjaman: Selesai\n"
+            ."Kode booking: {$peminjaman->kode_booking}\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            .'Lihat peminjaman: '.WhatsAppService::tautan('/peminjaman'),
+        );
+
         return back()->with('success', "Sesi peminjaman {$peminjaman->kode_booking} berhasil ditandai selesai.");
     }
 
@@ -257,6 +283,19 @@ class PeminjamanController extends Controller
                 "Menolak peminjaman {$peminjaman->kode_booking}. Alasan: {$validated['alasan_penolakan']}"
             );
         });
+
+        $peminjaman->refresh()->loadMissing(['pc', 'user']);
+        $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
+        $kodeAset = $peminjaman->pc->kode_pc ?? '-';
+
+        WhatsAppService::kirimKePengguna(
+            $peminjaman->user,
+            "Status peminjaman: Ditolak\n"
+            ."Kode booking: {$peminjaman->kode_booking}\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            ."Alasan penolakan: {$peminjaman->alasan_penolakan}\n"
+            .'Lihat peminjaman: '.WhatsAppService::tautan('/peminjaman'),
+        );
 
         return back()->with('success', "Pengajuan {$peminjaman->kode_booking} berhasil ditolak.");
     }

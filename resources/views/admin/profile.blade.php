@@ -60,7 +60,7 @@
         <section class="w-full min-w-0 rounded-[16px] border border-[#e2e8f0] bg-white p-5 shadow-[0px_2px_8px_0px_#0f17290f]">
             <div class="mb-4 min-w-0">
                 <h2 class="text-sm font-bold text-[#0f172a]">Informasi Akun</h2>
-                <p class="mt-0.5 break-words text-[11px] text-[#64748b]">Perbarui nama, NIP, dan email institusi yang digunakan untuk masuk.</p>
+                <p class="mt-0.5 break-words text-[11px] text-[#64748b]">Perbarui nama, NIP, email institusi, dan nomor WhatsApp yang digunakan untuk notifikasi.</p>
             </div>
 
             <form action="{{ route('admin.profile.update') }}" method="POST" class="w-full min-w-0 space-y-4">
@@ -85,6 +85,17 @@
                         <input type="email" name="email" value="{{ old('email', $user->email) }}" required
                                class="w-full min-w-0 rounded-xl border-[#e2e8f0] text-sm focus:border-[#1e40af] focus:ring-[#1e40af]">
                     </div>
+                </div>
+
+                <div class="min-w-0">
+                    <label for="no_whatsapp" class="mb-1 block text-xs font-semibold text-[#475569]">Nomor WhatsApp <span class="font-normal text-[#94a3b8]">(Opsional)</span></label>
+                    <input type="tel" id="no_whatsapp" name="no_whatsapp" value="{{ old('no_whatsapp', $user->no_whatsapp) }}"
+                           maxlength="25" autocomplete="tel" placeholder="Contoh: 081234567890"
+                           class="w-full min-w-0 rounded-xl border-[#e2e8f0] text-sm focus:border-[#1e40af] focus:ring-[#1e40af]">
+                    <p class="mt-1 text-[10.5px] text-[#94a3b8]">Dipakai untuk menerima notifikasi pengajuan peminjaman dan laporan kerusakan.</p>
+                    @error('no_whatsapp')
+                        <p class="mt-1 text-[10.5px] font-medium text-red-600">{{ $message }}</p>
+                    @enderror
                 </div>
 
                 <div class="flex w-full justify-end">

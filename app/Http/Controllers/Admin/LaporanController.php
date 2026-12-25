@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Laporan;
 use App\Models\Pc;
+use App\Services\WhatsAppService;
 use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use Illuminate\Http\Request;
@@ -111,6 +112,20 @@ class LaporanController extends Controller
             );
         });
 
+        $laporan->refresh()->loadMissing(['pc', 'user']);
+        $namaAset = $laporan->pc->nama_perangkat ?? 'Aset laboratorium';
+        $kodeAset = $laporan->pc->kode_pc ?? '-';
+        $catatan = trim((string) $laporan->catatan_laboran);
+
+        WhatsAppService::kirimKePengguna(
+            $laporan->user,
+            "Status laporan kerusakan: Diproses\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            ."Kategori: {$laporan->kategori_masalah}\n"
+            .($catatan !== '' ? "Catatan laboran: {$catatan}\n" : '')
+            .'Lihat laporan: '.WhatsAppService::tautan('/laporan'),
+        );
+
         return back()->with('success', 'Laporan kerusakan berhasil ditandai sedang diproses.');
     }
 
@@ -157,6 +172,19 @@ class LaporanController extends Controller
                 "Menyelesaikan laporan kerusakan {$kodeAset} ({$laporan->kategori_masalah})."
             );
         });
+
+        $laporan->refresh()->loadMissing(['pc', 'user']);
+        $namaAset = $laporan->pc->nama_perangkat ?? 'Aset laboratorium';
+        $kodeAset = $laporan->pc->kode_pc ?? '-';
+
+        WhatsAppService::kirimKePengguna(
+            $laporan->user,
+            "Status laporan kerusakan: Selesai\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            ."Kategori: {$laporan->kategori_masalah}\n"
+            ."Catatan laboran: {$laporan->catatan_laboran}\n"
+            .'Lihat laporan: '.WhatsAppService::tautan('/laporan'),
+        );
 
         return back()->with('success', 'Laporan kerusakan berhasil diselesaikan dan aset kembali tersedia.');
     }

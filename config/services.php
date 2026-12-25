@@ -41,4 +41,19 @@ return [
         'bucket' => env('SUPABASE_STORAGE_BUCKET', 'smartlab'),
     ],
 
+    'whatsapp' => [
+        'enabled' => (bool) env('WHATSAPP_ENABLED', false),
+        'driver' => env('WHATSAPP_DRIVER', 'log'),
+        'timeout' => (int) env('WHATSAPP_TIMEOUT', 4),
+        'fonnte' => [
+            'url' => env('FONNTE_URL', 'https://api.fonnte.com/send'),
+            'token' => env('FONNTE_TOKEN'),
+        ],
+        'meta' => [
+            'token' => env('META_WA_TOKEN'),
+            'phone_number_id' => env('META_WA_PHONE_NUMBER_ID'),
+            'graph_url' => env('META_WA_GRAPH_URL', 'https://graph.facebook.com/v20.0'),
+        ],
+    ],
+
 ];

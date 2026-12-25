@@ -7,6 +7,7 @@ use App\Models\AppNotification;
 use App\Models\Pc;
 use App\Models\Peminjaman;
 use App\Models\User;
+use App\Services\WhatsAppService;
 use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use App\Support\TanggalIndonesia;
@@ -315,7 +316,7 @@ class PeminjamanController extends Controller
             ]);
         }
 
-        return DB::transaction(function () use ($validated, $pc) {
+        $peminjaman = DB::transaction(function () use ($validated, $pc) {
             $peminjaman = Peminjaman::create([
                 'kode_booking' => Peminjaman::generateKodeBooking(),
                 'user_id' => Auth::id(),
@@ -348,6 +349,21 @@ class PeminjamanController extends Controller
 
             return $peminjaman;
         });
+
+        $namaMahasiswa = Auth::user()->name;
+        $tanggal = $peminjaman->tanggal_pinjam->translatedFormat('d M Y');
+        $jam = substr((string) $peminjaman->jam_mulai, 0, 5).'–'.substr((string) $peminjaman->jam_selesai, 0, 5);
+
+        WhatsAppService::kirimKeLaboran(
+            "Pengajuan peminjaman baru\n"
+            ."Kode booking: {$peminjaman->kode_booking}\n"
+            ."Mahasiswa: {$namaMahasiswa}\n"
+            ."Aset: {$pc->nama_perangkat} ({$pc->kode_pc})\n"
+            ."Jadwal: {$tanggal}, pukul {$jam} WIB\n"
+            .'Buka persetujuan: '.WhatsAppService::tautan('/admin/peminjamans'),
+        );
+
+        return $peminjaman;
     }
 
     public function cancel(Peminjaman $peminjaman)
@@ -429,6 +445,18 @@ class PeminjamanController extends Controller
                 'peminjaman',
             );
         });
+
+        $peminjaman->loadMissing(['pc', 'user']);
+        $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
+        $kodeAset = $peminjaman->pc->kode_pc ?? '-';
+
+        WhatsAppService::kirimKePengguna(
+            $peminjaman->user,
+            "Status peminjaman: Selesai\n"
+            ."Kode booking: {$peminjaman->kode_booking}\n"
+            ."Aset: {$namaAset} ({$kodeAset})\n"
+            .'Lihat riwayat: '.WhatsAppService::tautan('/peminjaman'),
+        );
 
         return back()->with('success', "Sesi peminjaman {$peminjaman->kode_booking} ditandai selesai. Terima kasih!");
     }

@@ -8,6 +8,7 @@ use App\Models\Laporan;
 use App\Models\Pc;
 use App\Models\User;
 use App\Services\MediaUploadService;
+use App\Services\WhatsAppService;
 use App\Support\ActivityLogger;
 use App\Support\Notifier;
 use App\Support\TanggalIndonesia;
@@ -197,6 +198,18 @@ class LaporanController extends Controller
 
             return $laporan;
         });
+
+        $namaPelapor = Auth::user()->name;
+
+        WhatsAppService::kirimKeLaboran(
+            "Laporan kerusakan baru\n"
+            ."Pelapor: {$namaPelapor}\n"
+            ."Aset: {$pc->nama_perangkat} ({$pc->kode_pc})\n"
+            ."Kategori: {$validated['kategori_masalah']}\n"
+            .'Prioritas: '.ucfirst((string) ($laporan->prioritas ?? 'sedang'))."\n"
+            ."Deskripsi: {$validated['deskripsi']}\n"
+            .'Tindak lanjut: '.WhatsAppService::tautan('/admin/laporans'),
+        );
 
         if ($request->expectsJson()) {
             return $this->responsBerhasilJson($laporan, $pc);

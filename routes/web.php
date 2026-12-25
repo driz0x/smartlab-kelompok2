@@ -66,6 +66,7 @@ Route::middleware(['auth', 'role:mahasiswa'])->group(function () {
     Route::patch('/notifikasi/read-all', [MahasiswaNotificationController::class, 'markAllAsRead'])->name('mahasiswa.notifications.readAll');
     Route::patch('/notifikasi/{notification}/read', [MahasiswaNotificationController::class, 'markAsRead'])->name('mahasiswa.notifications.read');
     Route::get('/profil', [MahasiswaProfileController::class, 'index'])->name('mahasiswa.profile');
+    Route::patch('/profil', [MahasiswaProfileController::class, 'update'])->name('mahasiswa.profile.update');
 });
 
 Route::middleware(['auth', 'role:laboran'])->prefix('admin')->name('admin.')->group(function () {

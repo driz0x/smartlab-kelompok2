@@ -7,6 +7,7 @@ use App\Models\AppNotification;
 use App\Models\Laporan;
 use App\Models\Peminjaman;
 use App\Models\User;
+use App\Rules\NomorWhatsApp;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -43,6 +44,9 @@ class ProfileController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'nim_nip' => ['required', 'string', 'max:50', Rule::unique('users', 'nim_nip')->ignore($user->id)],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'no_whatsapp' => ['nullable', 'string', 'max:25', new NomorWhatsApp],
+        ], [
+            'no_whatsapp.max' => 'Nomor WhatsApp maksimal 25 karakter.',
         ]);
 
         $user->update($validated);

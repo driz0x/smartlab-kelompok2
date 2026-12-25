@@ -47,6 +47,13 @@
             @endif
         </div>
 
+        <div>
+            <x-input-label for="no_whatsapp" :value="__('Nomor WhatsApp (Opsional)')" />
+            <x-text-input id="no_whatsapp" name="no_whatsapp" type="tel" class="mt-1 block w-full" :value="old('no_whatsapp', $user->no_whatsapp)" placeholder="Contoh: 081234567890" autocomplete="tel" maxlength="25" />
+            <p class="mt-1 text-xs text-gray-500">Dipakai untuk menerima notifikasi status peminjaman dan laporan kerusakan.</p>
+            <x-input-error class="mt-2" :messages="$errors->get('no_whatsapp')" />
+        </div>
+
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
 
