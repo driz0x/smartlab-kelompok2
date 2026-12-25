@@ -123,6 +123,40 @@ Optimasi performa yang diterapkan untuk arsitektur serverless:
 
 ---
 
+## Pengujian Keamanan
+
+Pengujian keamanan otomatis tersedia pada `tests/Feature/SecurityTest.php` dan mencakup **11 skenario** yang seluruhnya lulus. Jalankan ulang dengan:
+
+```bash
+php artisan test --filter="SecurityTest"
+```
+
+Hasil terbaru:
+
+```json
+{"tool":"phpunit","result":"passed","tests":11,"passed":11,"assertions":269,"duration_ms":3878}
+```
+
+**11 dari 11 test lulus · 269 assertions · durasi 3878 ms (≈ 3,88 detik).**
+
+| No | Kategori | Endpoint / Komponen yang Diuji | Ringkasan Payload / Skenario | Hasil & Status |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | SQL Injection (Login) | `POST /login` (`login`) | Payload `' OR '1'='1' --` dan `'; DROP TABLE pcs;--` | HTTP 302 + error validasi `login`; tetap guest; tabel `users`/`pcs` dan data awal tetap utuh — **Lulus** |
+| 2 | SQL Injection (Pencarian & Scan QR) | `GET /katalog?search=`, `GET /scan?kode=`, `GET /scan/cari?kode=`, `GET /admin/pcs?search=`, `GET /admin/peminjamans?search=`, `GET /admin/laporans?search=` | Kedua payload SQLi yang sama pada parameter pencarian/kode | Halaman HTTP 200; lookup JSON `ditemukan=false`; tidak ada error 500 maupun perubahan tabel/data — **Lulus** |
+| 3 | Brute Force / Rate Limit | `POST /login` | 5 percobaan password salah lalu percobaan ke-6 dengan password benar untuk akun yang sama | Percobaan 1–5 ditolak dengan error `login`; percobaan ke-6 diblokir throttle (error `email`) dan tetap guest — **Lulus** |
+| 4 | Session Fixation & Logout | `GET /login`, `POST /login`, `POST /logout`, `GET /home` | Membandingkan ID sesi sebelum/sesudah login, lalu logout dan akses ulang halaman terproteksi | ID sesi berubah setelah login; autentikasi berhasil; logout redirect `/`, menjadi guest, `/home` kembali redirect `/login` — **Lulus** |
+| 5 | Access Control (Tamu) | 15 halaman terproteksi (mahasiswa, admin, profil) serta aksi mutasi `POST`/`PATCH` | Akses tanpa autentikasi | Semua diarahkan ke `/login` (HTTP 302) — **Lulus** |
+| 6 | Access Control (Role) | Seluruh route admin `GET` dan mutasi: kelola aset (`POST`/`PUT`/`PATCH`/`DELETE`), persetujuan peminjaman (setujui/tolak/selesai), pemeliharaan laporan (proses/selesai), notifikasi, profil, dan pengguna | Login sebagai mahasiswa lalu mencoba mengakses/menjalankan aksi admin | Semua mengembalikan **403 Forbidden**; status aset/peminjaman/laporan, role, dan data pengguna tidak berubah — **Lulus** |
+| 7 | IDOR / Kepemilikan Antarmahasiswa | `GET /peminjaman`, `GET /laporan`, `POST /peminjaman/{id}/batalkan`, `POST /peminjaman/{id}/selesai`, `PATCH /notifikasi/{id}/read` | Mahasiswa A mengakses atau mengubah transaksi/notifikasi milik mahasiswa B | Daftar tidak menampilkan data milik B; aksi terhadap data B mengembalikan **403**; status peminjaman dan `read_at` notifikasi tidak berubah — **Lulus** |
+| 8 | XSS Stored & Reflected | `/profil`, `/laporan`, `/katalog?search=`, `/admin/laporans`, `/admin/pcs?search=`, `/admin/users` | Payload `<script>alert(1)</script>` dan `<img src=x onerror=alert(1)>` disimpan pada nama pengguna, nama aset, deskripsi/catatan laporan, serta parameter pencarian | Semua halaman HTTP 200; payload mentah tidak muncul; output ter-escape menjadi `&lt;script&gt;...` dan `&lt;img ...&gt;` — **Lulus** |
+| 9 | File Upload Berbahaya | `POST /admin/pcs` (`gambar`) dan `POST /laporan` (`foto_bukti`) | `shell.php` berisi `<?php echo 1; ?>` (MIME PHP) dan `shell.jpg` berisi kode PHP dengan MIME dipalsukan `image/jpeg` | HTTP 302 dengan error validasi `gambar`/`foto_bukti`; tidak ada record dibuat; status PC tetap `tersedia`; snapshot `public/uploads` identik sebelum/sesudah — **Lulus** |
+| 10 | Mass Assignment | `POST /peminjaman`, `POST /laporan`, `PATCH /profile`, `PUT /admin/profile` | Menyisipkan field sensitif `status=disetujui`/`selesai`, `user_id`, `reviewed_by`, `reviewed_at`, `kode_booking=BKG-PALSU`, `handled_by`, `catatan_laboran`, `role=admin`, `nim_nip`, dan `password` | Peminjaman tetap `menunggu` dan milik mahasiswa; laporan tetap `menunggu`; field sensitif null/tidak berubah; role, `nim_nip`, dan password tidak berubah — **Lulus** |
+| 11 | CSRF Middleware | Seluruh rute mutasi aplikasi (`POST`/`PUT`/`PATCH`/`DELETE`) dan grup middleware `web` | Verifikasi programatis `Route::getRoutes()`, `gatherMiddleware()`, dan `getMiddlewareGroups()['web']` | Seluruh 32 rute mutasi berada pada grup `web` yang memuat `PreventRequestForgery` — **Lulus** (verifikasi programatis; uji respons `419` tetap disarankan manual di browser) |
+
+![Hasil SecurityTest](screenshots/security-test-result.png)
+
+---
+
 ## Struktur Direktori Utama
 
 ```text
