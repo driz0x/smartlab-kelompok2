@@ -83,9 +83,9 @@ class PeminjamanController extends Controller
 
         $userId = Auth::id();
         $sekarang = now(Peminjaman::ZONA_WAKTU);
-        $tautanAktif = route('mahasiswa.peminjaman.index', ['status' => 'aktif']);
+        $tautanAktif = route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false);
 
-        $aktif = Peminjaman::with(['pc:id,kode_pc,nama_perangkat'])
+        $peminjamanAktif = Peminjaman::with(['pc:id,kode_pc,nama_perangkat'])
             ->where('user_id', $userId)
             ->where('status', 'aktif')
             ->orderBy('tanggal_pinjam')
@@ -98,7 +98,15 @@ class PeminjamanController extends Controller
                 'jam_mulai',
                 'jam_selesai',
                 'status',
-            ])
+            ]);
+
+        $kodeBookingAktif = $peminjamanAktif
+            ->pluck('kode_booking')
+            ->filter()
+            ->map(fn ($kode) => (string) $kode)
+            ->values();
+
+        $aktif = $peminjamanAktif
             ->map(function (Peminjaman $peminjaman) use ($sekarang, $tautanAktif) {
                 $sisaDetik = $peminjaman->waktuSelesaiCarbon()->getTimestamp() - $sekarang->getTimestamp();
                 $ambangMenit = $peminjaman->ambangPengingatMenit();
@@ -124,11 +132,35 @@ class PeminjamanController extends Controller
             })
             ->values();
 
-        $pengingat = AppNotification::where('user_id', $userId)
+        // Hanya notifikasi pengingat yang belum dibaca dan terkait peminjaman
+        // yang masih berstatus aktif yang boleh memicu toast.
+        $pengingat = collect();
+
+        $kandidatPengingat = AppNotification::where('user_id', $userId)
             ->where('judul', 'like', 'Waktu Peminjaman%')
+            ->unread()
             ->latest()
-            ->take(5)
-            ->get(['id', 'judul', 'pesan', 'tipe', 'tautan', 'read_at', 'created_at'])
+            ->get(['id', 'judul', 'pesan', 'tipe', 'tautan', 'read_at', 'created_at']);
+
+        foreach ($kandidatPengingat as $notification) {
+            $terkaitAktif = $kodeBookingAktif->contains(
+                fn (string $kode) => str_contains((string) $notification->pesan, $kode)
+            );
+
+            if ($terkaitAktif) {
+                if ($pengingat->count() < 5) {
+                    $pengingat->push($notification);
+                }
+
+                continue;
+            }
+
+            // Pengingat usang (sesi sudah selesai/dibatalkan/ditolak) ditutup
+            // agar tidak muncul lagi sebagai toast maupun badge belum dibaca.
+            $notification->markAsRead();
+        }
+
+        $pengingat = $pengingat
             ->map(fn (AppNotification $notification) => [
                 'id' => $notification->id,
                 'judul' => $notification->judul,
@@ -333,6 +365,7 @@ class PeminjamanController extends Controller
                 'status' => 'dibatalkan',
                 'reviewed_at' => now(),
             ]);
+            $peminjaman->tandaiPengingatTerkaitSudahDibaca();
 
             $kodeAset = $peminjaman->pc->kode_pc ?? 'aset';
 
@@ -367,6 +400,7 @@ class PeminjamanController extends Controller
             $peminjaman->update([
                 'status' => 'selesai',
             ]);
+            $peminjaman->tandaiPengingatTerkaitSudahDibaca();
 
             $pc = Pc::whereKey($peminjaman->pc_id)->lockForUpdate()->first();
             $kodeAset = $pc->kode_pc ?? 'aset';
@@ -410,7 +444,7 @@ class PeminjamanController extends Controller
     private function notifyLaboran(string $judul, string $pesan, string $tipe): void
     {
         User::where('role', 'laboran')->pluck('id')->each(function (int $laboranId) use ($judul, $pesan, $tipe) {
-            Notifier::send($laboranId, $judul, $pesan, $tipe, route('admin.peminjamans.index'));
+            Notifier::send($laboranId, $judul, $pesan, $tipe, route('admin.peminjamans.index', [], false));
         });
     }
 }

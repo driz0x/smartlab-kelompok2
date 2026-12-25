@@ -39,8 +39,10 @@ class NotificationController extends Controller
 
         $notification->markAsRead();
 
-        if ($notification->tautan && str_starts_with($notification->tautan, '/admin')) {
-            return redirect($notification->tautan);
+        $tautan = AppNotification::normalisasiTautan($notification->tautan) ?? '';
+
+        if ($tautan !== '' && str_starts_with($tautan, '/admin')) {
+            return redirect($tautan);
         }
 
         return back()->with('success', 'Notifikasi ditandai sudah dibaca.');

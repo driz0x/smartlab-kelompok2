@@ -142,7 +142,7 @@ class PeminjamanController extends Controller
                     "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui dan sesi peminjaman langsung aktif. "
                         .'Aset siap digunakan hingga pukul '.$peminjaman->waktuSelesaiCarbon()->format('H:i').' WIB.',
                     'peminjaman',
-                    route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                    route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false),
                 );
             } else {
                 Notifier::send(
@@ -151,7 +151,7 @@ class PeminjamanController extends Controller
                     "Pengajuan {$peminjaman->kode_booking} untuk {$pc->nama_perangkat} telah disetujui. "
                         .'Silakan ambil perangkat sesuai jadwal yang diajukan.',
                     'persetujuan',
-                    route('home'),
+                    route('home', [], false),
                 );
             }
 
@@ -181,6 +181,7 @@ class PeminjamanController extends Controller
             $peminjaman->loadMissing(['pc', 'user']);
 
             $peminjaman->update(['status' => 'selesai']);
+            $peminjaman->tandaiPengingatTerkaitSudahDibaca();
 
             $pc = Pc::whereKey($peminjaman->pc_id)->lockForUpdate()->first();
             $kodeAset = $pc->kode_pc ?? 'aset';
@@ -208,7 +209,7 @@ class PeminjamanController extends Controller
                 'Sesi Peminjaman Selesai',
                 "Sesi peminjaman {$peminjaman->kode_booking} untuk aset {$kodeAset} telah ditandai selesai oleh laboran. Terima kasih telah mengembalikan perangkat.",
                 'peminjaman',
-                route('mahasiswa.peminjaman.index'),
+                route('mahasiswa.peminjaman.index', [], false),
             );
         });
 
@@ -236,6 +237,7 @@ class PeminjamanController extends Controller
                 'reviewed_by' => Auth::id(),
                 'reviewed_at' => now(),
             ]);
+            $peminjaman->tandaiPengingatTerkaitSudahDibaca();
 
             $namaAset = $peminjaman->pc->nama_perangkat ?? 'aset laboratorium';
 
@@ -245,7 +247,7 @@ class PeminjamanController extends Controller
                 "Pengajuan {$peminjaman->kode_booking} untuk {$namaAset} ditolak. "
                     ."Alasan: {$validated['alasan_penolakan']}",
                 'penolakan',
-                route('home'),
+                route('home', [], false),
             );
 
             ActivityLogger::record(

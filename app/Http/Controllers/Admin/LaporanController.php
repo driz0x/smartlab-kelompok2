@@ -100,7 +100,7 @@ class LaporanController extends Controller
                 "Laporan kerusakan pada {$kodeAset} sedang diproses oleh laboran."
                     .(! empty($validated['catatan_laboran']) ? " Catatan: {$validated['catatan_laboran']}" : ''),
                 'pemeliharaan',
-                route('home'),
+                route('home', [], false),
             );
 
             ActivityLogger::record(
@@ -147,7 +147,7 @@ class LaporanController extends Controller
                 "Laporan kerusakan pada {$kodeAset} telah selesai ditangani. "
                     ."Catatan laboran: {$validated['catatan_laboran']}",
                 'pemeliharaan',
-                route('home'),
+                route('home', [], false),
             );
 
             ActivityLogger::record(

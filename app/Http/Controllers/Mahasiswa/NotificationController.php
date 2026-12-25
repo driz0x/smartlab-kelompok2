@@ -39,13 +39,20 @@ class NotificationController extends Controller
         return view('mahasiswa.notifications.index', compact('notifications', 'counts', 'filter', 'aktivitas'));
     }
 
-    public function markAsRead(AppNotification $notification)
+    public function markAsRead(Request $request, AppNotification $notification)
     {
         abort_unless((int) $notification->user_id === (int) Auth::id(), 403);
 
         $notification->markAsRead();
 
-        $tautan = (string) $notification->tautan;
+        $tautan = AppNotification::normalisasiTautan($notification->tautan) ?? '';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Notifikasi ditandai sudah dibaca.',
+                'tautan' => $tautan !== '' ? $tautan : null,
+            ]);
+        }
 
         if ($tautan !== '' && str_starts_with($tautan, '/') && ! str_starts_with($tautan, '//')) {
             return redirect($tautan);

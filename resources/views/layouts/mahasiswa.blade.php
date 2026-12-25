@@ -203,103 +203,111 @@
     }
 </script>
 
-<div x-data="{
-        confirmOpen: false,
-        confirmTone: 'primary',
-        confirmIcon: 'alert',
-        confirmTitle: '',
-        confirmMessage: '',
-        confirmLabel: 'Ya, Lanjutkan',
-        confirmFormId: '',
-        notifUnread: {{ (int) ($navNotifikasi ?? 0) }},
-        notifToast: null,
-        notifLastSeenId: 0,
-        notifPollingTimer: null,
-        punyaSesiAktif: {{ ($navPeminjamanAktif ?? 0) > 0 ? 'true' : 'false' }},
-        onVisibilityChange: null,
+<script>
+    window.smartlabMahasiswaLayout = function () {
+        return {
+            confirmOpen: false,
+            confirmTone: 'primary',
+            confirmIcon: 'alert',
+            confirmTitle: '',
+            confirmMessage: '',
+            confirmLabel: 'Ya, Lanjutkan',
+            confirmFormId: '',
+            notifUnread: {{ (int) ($navNotifikasi ?? 0) }},
+            notifToast: null,
+            notifLastSeenId: 0,
+            notifReadUrlTemplate: @js(route('mahasiswa.notifications.read', ['notification' => '__NOTIF_ID__'], false)),
+            notifPollingTimer: null,
+            punyaSesiAktif: {{ ($navPeminjamanAktif ?? 0) > 0 ? 'true' : 'false' }},
+            onVisibilityChange: null,
 
-        init() {
-            try {
-                const tersimpan = parseInt(sessionStorage.getItem('smartlab_notif_last_id') || '0', 10);
-                this.notifLastSeenId = isNaN(tersimpan) ? 0 : tersimpan;
-            } catch (e) {
-                this.notifLastSeenId = 0;
-            }
-
-            window.addEventListener('smartlab:check-status', (event) => {
-                this.pollNotifikasi(event && event.detail ? Boolean(event.detail.force) : false);
-            });
-
-            // Polling awal saat halaman dimuat/baru login untuk menyinkronkan status terbaru.
-            if (!document.hidden) {
-                this.pollNotifikasi(true);
-            }
-
-            // Setelah itu hanya polling berkala bila pengguna memiliki sesi aktif/disetujui.
-            this.notifPollingTimer = setInterval(() => {
-                if (this.punyaSesiAktif && !document.hidden) {
-                    this.pollNotifikasi(false);
+            init() {
+                try {
+                    const tersimpan = parseInt(sessionStorage.getItem('smartlab_notif_last_id') || '0', 10);
+                    this.notifLastSeenId = isNaN(tersimpan) ? 0 : tersimpan;
+                } catch (e) {
+                    this.notifLastSeenId = 0;
                 }
-            }, 60000);
 
-            this.onVisibilityChange = () => {
-                if (!document.hidden && this.punyaSesiAktif) {
-                    this.pollNotifikasi(false);
-                }
-            };
-            document.addEventListener('visibilitychange', this.onVisibilityChange);
-        },
-
-        destroy() {
-            if (this.notifPollingTimer) {
-                clearInterval(this.notifPollingTimer);
-            }
-
-            if (this.onVisibilityChange) {
-                document.removeEventListener('visibilitychange', this.onVisibilityChange);
-            }
-        },
-
-        async pollNotifikasi(force) {
-            if (!force && (!this.punyaSesiAktif || document.hidden)) {
-                return;
-            }
-
-            try {
-                const response = await fetch(@js(route('mahasiswa.peminjaman.checkStatus')), {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    credentials: 'same-origin'
+                window.addEventListener('smartlab:check-status', (event) => {
+                    this.pollNotifikasi(event && event.detail ? Boolean(event.detail.force) : false);
                 });
 
-                if (!response.ok) {
+                /* Polling awal saat halaman dimuat/baru login untuk menyinkronkan status terbaru. */
+                if (!document.hidden) {
+                    this.pollNotifikasi(true);
+                }
+
+                /* Setelah itu hanya polling berkala bila pengguna memiliki sesi aktif/disetujui. */
+                this.notifPollingTimer = setInterval(() => {
+                    if (this.punyaSesiAktif && !document.hidden) {
+                        this.pollNotifikasi(false);
+                    }
+                }, 60000);
+
+                this.onVisibilityChange = () => {
+                    if (!document.hidden && this.punyaSesiAktif) {
+                        this.pollNotifikasi(false);
+                    }
+                };
+                document.addEventListener('visibilitychange', this.onVisibilityChange);
+            },
+
+            destroy() {
+                if (this.notifPollingTimer) {
+                    clearInterval(this.notifPollingTimer);
+                }
+
+                if (this.onVisibilityChange) {
+                    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+                }
+            },
+
+            async pollNotifikasi(force) {
+                if (!force && (!this.punyaSesiAktif || document.hidden)) {
                     return;
                 }
 
-                const data = await response.json();
+                try {
+                    const response = await fetch(@js(route('mahasiswa.peminjaman.checkStatus')), {
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        credentials: 'same-origin'
+                    });
 
-                if (typeof data.unread_count === 'number') {
-                    this.notifUnread = data.unread_count;
-                }
+                    if (!response.ok) {
+                        return;
+                    }
 
-                if (Array.isArray(data.aktif) && data.aktif.length > 0) {
-                    this.punyaSesiAktif = true;
-                }
+                    const data = await response.json();
 
-                const daftar = Array.isArray(data.pengingat) ? data.pengingat : [];
+                    if (typeof data.unread_count === 'number') {
+                        this.notifUnread = data.unread_count;
+                    }
 
-                if (daftar.length > 0) {
+                    if (Array.isArray(data.aktif) && data.aktif.length > 0) {
+                        this.punyaSesiAktif = true;
+                    }
+
+                    const daftar = Array.isArray(data.pengingat) ? data.pengingat : [];
+
+                    if (daftar.length === 0) {
+                        this.notifToast = null;
+
+                        return;
+                    }
+
                     const terbaru = daftar[0];
                     const id = Number(terbaru.id) || 0;
 
-                    if (id > 0 && id !== this.notifLastSeenId) {
+                    if (id > 0 && !terbaru.dibaca && id !== this.notifLastSeenId) {
                         this.notifToast = {
                             id: id,
                             judul: terbaru.judul || 'Pengingat Peminjaman',
                             pesan: terbaru.pesan || '',
-                            tautan: terbaru.tautan || @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif'])),
+                            tautan: terbaru.tautan || @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false)),
                             tone: (terbaru.judul || '').indexOf('Hampir') !== -1 ? 'warning' : 'danger'
                         };
                         this.notifLastSeenId = id;
@@ -308,48 +316,83 @@
                             sessionStorage.setItem('smartlab_notif_last_id', String(id));
                         } catch (e) {}
                     }
+                } catch (error) {
+                    /* Abaikan kegagalan jaringan sesaat; polling berikutnya mencoba lagi. */
                 }
-            } catch (error) {
-                // Abaikan kegagalan jaringan sesaat; polling berikutnya mencoba lagi.
-            }
-        },
+            },
 
-        closeNotifToast() {
-            this.notifToast = null;
-        },
+            closeNotifToast() {
+                const toast = this.notifToast;
 
-        openConfirm(detail) {
-            const data = detail || {};
+                this.notifToast = null;
 
-            this.confirmTone = data.tone === 'danger' ? 'danger' : 'primary';
-            this.confirmIcon = data.icon || (this.confirmTone === 'danger' ? 'alert' : 'check');
-            this.confirmTitle = data.title || 'Konfirmasi Tindakan';
-            this.confirmMessage = data.message || '';
-            this.confirmLabel = data.confirmLabel || 'Ya, Lanjutkan';
-            this.confirmFormId = data.formId || '';
-            this.confirmOpen = true;
-
-            this.$nextTick(() => {
-                if (this.$refs.confirmCancel) {
-                    this.$refs.confirmCancel.focus();
+                if (toast && toast.id) {
+                    this.tandaiNotifSudahDibaca(toast.id);
                 }
-            });
-        },
+            },
 
-        closeConfirm() {
-            this.confirmOpen = false;
-        },
+            async tandaiNotifSudahDibaca(id) {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                const url = this.notifReadUrlTemplate.replace('__NOTIF_ID__', encodeURIComponent(String(id)));
 
-        submitConfirm() {
-            const form = this.confirmFormId ? document.getElementById(this.confirmFormId) : null;
+                try {
+                    const response = await fetch(url, {
+                        method: 'PATCH',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        credentials: 'same-origin',
+                        keepalive: true,
+                        body: JSON.stringify({})
+                    });
 
-            this.confirmOpen = false;
+                    if (response.ok && this.notifUnread > 0) {
+                        this.notifUnread -= 1;
+                    }
+                } catch (error) {
+                    /* State lokal tetap ditutup; polling berikutnya menyaring notifikasi yang sudah dibaca. */
+                }
+            },
 
-            if (form) {
-                form.submit();
+            openConfirm(detail) {
+                const data = detail || {};
+
+                this.confirmTone = data.tone === 'danger' ? 'danger' : 'primary';
+                this.confirmIcon = data.icon || (this.confirmTone === 'danger' ? 'alert' : 'check');
+                this.confirmTitle = data.title || 'Konfirmasi Tindakan';
+                this.confirmMessage = data.message || '';
+                this.confirmLabel = data.confirmLabel || 'Ya, Lanjutkan';
+                this.confirmFormId = data.formId || '';
+                this.confirmOpen = true;
+
+                this.$nextTick(() => {
+                    if (this.$refs.confirmCancel) {
+                        this.$refs.confirmCancel.focus();
+                    }
+                });
+            },
+
+            closeConfirm() {
+                this.confirmOpen = false;
+            },
+
+            submitConfirm() {
+                const form = this.confirmFormId ? document.getElementById(this.confirmFormId) : null;
+
+                this.confirmOpen = false;
+
+                if (form) {
+                    form.submit();
+                }
             }
-        }
-     }"
+        };
+    };
+</script>
+
+<div x-data="smartlabMahasiswaLayout()"
      class="w-full max-w-full overflow-x-hidden"
      @keydown.escape.window="closeConfirm()"
      @open-confirm.window="openConfirm($event.detail)">
@@ -513,8 +556,9 @@
                        x-text="notifToast ? notifToast.judul : ''"></p>
                     <p class="mt-1 whitespace-normal break-words text-[11px] leading-relaxed text-[#475569]"
                        x-text="notifToast ? notifToast.pesan : ''"></p>
-                    <a href="{{ route('mahasiswa.peminjaman.index', ['status' => 'aktif']) }}"
-                       :href="notifToast && notifToast.tautan ? notifToast.tautan : @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif']))"
+                    <a href="{{ route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false) }}"
+                       @click="closeNotifToast()"
+                       :href="notifToast && notifToast.tautan ? notifToast.tautan : @js(route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false))"
                        class="mt-2 inline-flex max-w-full items-center gap-1 rounded-lg bg-[#1e40af] px-3 py-1.5 text-[10.5px] font-bold text-white transition hover:bg-[#1d4ed8]">
                         Lihat Sesi Aktif
                     </a>

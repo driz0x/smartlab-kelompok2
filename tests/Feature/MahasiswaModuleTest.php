@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
@@ -138,6 +139,28 @@ class MahasiswaModuleTest extends TestCase
             ->assertDontSee('alert(', false);
     }
 
+    public function test_halaman_home_tidak_membocorkan_kode_alpine_di_luar_atribut(): void
+    {
+        $user = $this->mahasiswa();
+
+        $response = $this->actingAs($user)->get(route('home'));
+
+        $response->assertOk()
+            ->assertSee('x-data="smartlabMahasiswaLayout()"', false)
+            ->assertSee('x-show="notifUnread > 0"', false);
+
+        $html = (string) $response->getContent();
+        $tanpaScript = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $html) ?? '';
+        $tanpaGaya = preg_replace('/<style\b[^>]*>.*?<\/style>/is', '', $tanpaScript) ?? '';
+        $teksTerlihat = html_entity_decode(strip_tags($tanpaGaya), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringNotContainsString('openConfirm(detail)', $teksTerlihat);
+        $this->assertStringNotContainsString('openConfirm($event.detail)', $teksTerlihat);
+        $this->assertStringNotContainsString('this.notifUnread', $teksTerlihat);
+        $this->assertStringNotContainsString('csrf-token', $teksTerlihat);
+        $this->assertMatchesRegularExpression('/<div\s+x-data="smartlabMahasiswaLayout\(\)"/', $html);
+    }
+
     public function test_laboran_tidak_dapat_mengakses_modul_mahasiswa(): void
     {
         $this->actingAs($this->laboran())
@@ -174,6 +197,7 @@ class MahasiswaModuleTest extends TestCase
         $this->assertDatabaseHas('notifications', [
             'user_id' => $laboran->id,
             'tipe' => 'peminjaman',
+            'tautan' => '/admin/peminjamans',
         ]);
 
         $this->assertDatabaseHas('activity_logs', [
@@ -301,6 +325,12 @@ class MahasiswaModuleTest extends TestCase
             $this->assertSame('dipinjam', $pc->fresh()->status);
 
             $this->assertDatabaseHas('notifications', [
+                'user_id' => $user->id,
+                'judul' => 'Sesi Peminjaman Dimulai',
+                'tautan' => route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false),
+            ]);
+
+            $this->assertDatabaseMissing('notifications', [
                 'user_id' => $user->id,
                 'judul' => 'Sesi Peminjaman Dimulai',
                 'tautan' => route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
@@ -586,6 +616,297 @@ class MahasiswaModuleTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame(0, AppNotification::where('user_id', $user->id)->whereNull('read_at')->count());
+    }
+
+    public function test_tautan_notifikasi_lama_host_lokal_dinormalisasi_dan_skema_berbahaya_ditolak(): void
+    {
+        $user = $this->mahasiswa();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-003',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $idLama = DB::table('notifications')->insertGetId([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Telah Berakhir',
+            'pesan' => "Waktu peminjaman {$peminjaman->kode_booking} telah berakhir.",
+            'tipe' => 'pengingat',
+            'tautan' => 'http://127.0.0.1:8000/peminjaman?status=aktif',
+            'read_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $idLamaLocalhost = DB::table('notifications')->insertGetId([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Hampir Habis',
+            'pesan' => "Waktu peminjaman {$peminjaman->kode_booking} hampir habis.",
+            'tipe' => 'pengingat',
+            'tautan' => 'http://localhost/peminjaman?status=aktif',
+            'read_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $idBerbahaya = DB::table('notifications')->insertGetId([
+            'user_id' => $user->id,
+            'judul' => 'Notifikasi Berbahaya',
+            'pesan' => 'Payload dengan skema berbahaya.',
+            'tipe' => 'peminjaman',
+            'tautan' => 'javascript:alert(1)',
+            'read_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertSame(
+            '/peminjaman?status=aktif',
+            AppNotification::findOrFail($idLama)->tautan
+        );
+        $this->assertSame(
+            '/peminjaman?status=aktif',
+            AppNotification::findOrFail($idLamaLocalhost)->tautan
+        );
+        $this->assertNull(AppNotification::findOrFail($idBerbahaya)->tautan);
+        $this->assertNull(AppNotification::normalisasiTautan('javascript:alert(1)'));
+        $this->assertNull(AppNotification::normalisasiTautan('//evil.example/path'));
+
+        $response = $this->actingAs($user)
+            ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+            ->assertOk()
+            ->assertJsonPath('pengingat.0.tautan', '/peminjaman?status=aktif');
+
+        $this->assertStringNotContainsString('127.0.0.1', (string) json_encode($response->json()));
+        $this->assertStringNotContainsString('localhost', (string) json_encode($response->json()));
+    }
+
+    public function test_pengingat_usang_peminjaman_selesai_tidak_muncul_di_toast_dan_ditandai_dibaca(): void
+    {
+        $user = $this->mahasiswa();
+        $pc = $this->pc();
+
+        Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-003',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'selesai',
+            'sop_disetujui_at' => now(),
+            'pengingat_hampir_habis_at' => now()->subMinutes(10),
+            'pengingat_habis_at' => now()->subMinutes(5),
+        ]);
+
+        $pengingatHampir = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Hampir Habis',
+            'pesan' => 'Waktu peminjaman BKG-20261216-003 hampir habis.',
+            'tipe' => 'pengingat',
+            'tautan' => '/peminjaman?status=aktif',
+        ]);
+
+        $pengingatHabis = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Telah Berakhir',
+            'pesan' => 'Waktu peminjaman BKG-20261216-003 telah berakhir.',
+            'tipe' => 'pengingat',
+            'tautan' => '/peminjaman?status=aktif',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+            ->assertOk()
+            ->assertJsonPath('aktif', [])
+            ->assertJsonPath('pengingat', [])
+            ->assertJsonPath('unread_count', 0);
+
+        $this->assertNull($response->json('pengingat_terbaru'));
+        $this->assertNotNull($pengingatHampir->fresh()->read_at);
+        $this->assertNotNull($pengingatHabis->fresh()->read_at);
+    }
+
+    public function test_pengingat_ditandai_dibaca_saat_mahasiswa_menyelesaikan_sesi(): void
+    {
+        $user = $this->mahasiswa();
+        $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-003',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        try {
+            Carbon::setTestNow(Carbon::parse('2026-12-16 10:05:00', 'Asia/Jakarta'));
+
+            Peminjaman::sinkronkanStatusWaktu(true);
+
+            $pengingat = AppNotification::where('user_id', $user->id)
+                ->where('judul', 'Waktu Peminjaman Telah Berakhir')
+                ->firstOrFail();
+
+            $this->assertNull($pengingat->read_at);
+
+            $this->actingAs($user)
+                ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+                ->assertOk()
+                ->assertJsonPath('pengingat_terbaru.judul', 'Waktu Peminjaman Telah Berakhir');
+
+            $this->actingAs($user)
+                ->post(route('mahasiswa.peminjaman.complete', $peminjaman))
+                ->assertRedirect();
+
+            $this->assertSame('selesai', $peminjaman->fresh()->status);
+            $this->assertNotNull($pengingat->fresh()->read_at);
+
+            $response = $this->actingAs($user)
+                ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+                ->assertOk()
+                ->assertJsonPath('aktif', [])
+                ->assertJsonPath('pengingat', [])
+                ->assertJsonPath('unread_count', 0);
+
+            $this->assertNull($response->json('pengingat_terbaru'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_pengingat_ditandai_dibaca_saat_laboran_menyelesaikan_sesi(): void
+    {
+        $user = $this->mahasiswa();
+        $laboran = $this->laboran();
+        $pc = $this->pc(['status' => 'dipinjam']);
+
+        $peminjaman = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-005',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => '2026-12-16',
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '10:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum Basis Data',
+            'status' => 'aktif',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $pengingat = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Telah Berakhir',
+            'pesan' => 'Waktu peminjaman BKG-20261216-005 telah berakhir.',
+            'tipe' => 'pengingat',
+            'tautan' => '/peminjaman?status=aktif',
+        ]);
+
+        $pengingatLaboran = AppNotification::create([
+            'user_id' => $laboran->id,
+            'judul' => 'Sesi Peminjaman Melewati Batas Waktu',
+            'pesan' => 'Sesi peminjaman BKG-20261216-005 melewati batas waktu.',
+            'tipe' => 'peminjaman',
+            'tautan' => '/admin/peminjamans',
+        ]);
+
+        $this->actingAs($laboran)
+            ->post(route('admin.peminjamans.complete', $peminjaman))
+            ->assertRedirect();
+
+        $this->assertSame('selesai', $peminjaman->fresh()->status);
+        $this->assertNotNull($pengingat->fresh()->read_at);
+        $this->assertNotNull($pengingatLaboran->fresh()->read_at);
+
+        $response = $this->actingAs($user)
+            ->getJson(route('mahasiswa.peminjaman.checkStatus'))
+            ->assertOk()
+            ->assertJsonPath('pengingat', []);
+
+        $this->assertNull($response->json('pengingat_terbaru'));
+    }
+
+    public function test_pengingat_ditandai_dibaca_saat_pengajuan_dibatalkan_atau_ditolak(): void
+    {
+        $user = $this->mahasiswa();
+        $laboran = $this->laboran();
+        $pc = $this->pc();
+
+        $dibatalkan = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-006',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDay()->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum',
+            'status' => 'menunggu',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $pengingatBatal = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Hampir Habis',
+            'pesan' => 'Waktu peminjaman BKG-20261216-006 hampir habis.',
+            'tipe' => 'pengingat',
+            'tautan' => '/peminjaman?status=aktif',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('mahasiswa.peminjaman.cancel', $dibatalkan))
+            ->assertRedirect();
+
+        $this->assertSame('dibatalkan', $dibatalkan->fresh()->status);
+        $this->assertNotNull($pengingatBatal->fresh()->read_at);
+
+        $ditolak = Peminjaman::create([
+            'kode_booking' => 'BKG-20261216-007',
+            'user_id' => $user->id,
+            'pc_id' => $pc->id,
+            'tanggal_pinjam' => now()->addDays(2)->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'dosen_pembimbing' => 'Fathoni, M.Kom.',
+            'keperluan' => 'Praktikum',
+            'status' => 'menunggu',
+            'sop_disetujui_at' => now(),
+        ]);
+
+        $pengingatTolak = AppNotification::create([
+            'user_id' => $user->id,
+            'judul' => 'Waktu Peminjaman Telah Berakhir',
+            'pesan' => 'Waktu peminjaman BKG-20261216-007 telah berakhir.',
+            'tipe' => 'pengingat',
+            'tautan' => '/peminjaman?status=aktif',
+        ]);
+
+        $this->actingAs($laboran)
+            ->post(route('admin.peminjamans.reject', $ditolak), [
+                'alasan_penolakan' => 'Jadwal bentrok dengan kegiatan laboratorium.',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('ditolak', $ditolak->fresh()->status);
+        $this->assertNotNull($pengingatTolak->fresh()->read_at);
     }
 
     public function test_gambar_default_mengikuti_kategori_dan_lokasi_adaptif(): void

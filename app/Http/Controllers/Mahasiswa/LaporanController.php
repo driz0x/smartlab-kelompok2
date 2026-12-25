@@ -191,7 +191,7 @@ class LaporanController extends Controller
                     Auth::user()->name.' melaporkan kerusakan '.$validated['kategori_masalah']
                         .' pada '.$pc->nama_perangkat.' ('.$pc->kode_pc.').',
                     'pemeliharaan',
-                    route('admin.laporans.index'),
+                    route('admin.laporans.index', [], false),
                 );
             });
 

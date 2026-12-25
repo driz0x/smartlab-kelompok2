@@ -304,7 +304,7 @@ class Peminjaman extends Model
                     'Sesi Peminjaman Dimulai',
                     "Sesi peminjaman {$fresh->kode_booking} untuk {$namaAset} ({$kodeAset}) telah dimulai dan aset siap/sedang digunakan hingga pukul {$jamSelesai} WIB.",
                     'peminjaman',
-                    route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                    route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false),
                 );
             });
         }
@@ -358,7 +358,7 @@ class Peminjaman extends Model
                     $namaAset = $pc->nama_perangkat ?? 'aset laboratorium';
                     $kodeAset = $pc->kode_pc ?? '-';
                     $jamSelesai = $fresh->waktuSelesaiCarbon()->format('H:i');
-                    $tautanMahasiswa = route('mahasiswa.peminjaman.index', ['status' => 'aktif']);
+                    $tautanMahasiswa = route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false);
 
                     Notifier::send(
                         $fresh->user_id,
@@ -369,7 +369,7 @@ class Peminjaman extends Model
                     );
 
                     $namaMahasiswa = $namaMahasiswaMap[$fresh->user_id] ?? 'Mahasiswa';
-                    $tautanLaboran = route('admin.peminjamans.index');
+                    $tautanLaboran = route('admin.peminjamans.index', [], false);
 
                     foreach ($laboranIds as $laboranId) {
                         Notifier::send(
@@ -412,10 +412,39 @@ class Peminjaman extends Model
                     'Waktu Peminjaman Hampir Habis',
                     "Waktu peminjaman {$fresh->kode_booking} untuk {$namaAset} ({$kodeAset}) hampir habis dan berakhir pukul {$jamSelesai} WIB. Bersiaplah mengakhiri sesi dan kembalikan aset.",
                     'pengingat',
-                    route('mahasiswa.peminjaman.index', ['status' => 'aktif']),
+                    route('mahasiswa.peminjaman.index', ['status' => 'aktif'], false),
                 );
             });
         }
+    }
+
+    /**
+     * Tandai notifikasi pengingat sesi (hampir habis / waktu habis / peringatan
+     * laboran) milik kode booking ini sebagai sudah dibaca saat sesi berakhir.
+     */
+    public function tandaiPengingatTerkaitSudahDibaca(): int
+    {
+        $kodeBooking = trim((string) $this->kode_booking);
+
+        if ($kodeBooking === '') {
+            return 0;
+        }
+
+        $polaKode = '%'.$kodeBooking.'%';
+
+        return AppNotification::query()
+            ->whereNull('read_at')
+            ->where(function ($query) use ($polaKode) {
+                $query->where(function ($queryMahasiswa) use ($polaKode) {
+                    $queryMahasiswa->where('user_id', $this->user_id)
+                        ->where('judul', 'like', 'Waktu Peminjaman%')
+                        ->where('pesan', 'like', $polaKode);
+                })->orWhere(function ($queryLaboran) use ($polaKode) {
+                    $queryLaboran->where('judul', 'Sesi Peminjaman Melewati Batas Waktu')
+                        ->where('pesan', 'like', $polaKode);
+                });
+            })
+            ->update(['read_at' => now()]);
     }
 
     public function bisaDibatalkan(): bool
