@@ -193,7 +193,12 @@ class WhatsAppService
             return false;
         }
 
-        $url = (string) config('services.whatsapp.fonnte.url', 'https://api.fonnte.com/send');
+        $url = trim((string) config('services.whatsapp.fonnte.url'));
+
+        if ($url === '') {
+            $url = 'https://api.fonnte.com/send';
+        }
+
         $timeout = max(1, (int) config('services.whatsapp.timeout', 4));
 
         $response = Http::timeout($timeout)
@@ -209,6 +214,30 @@ class WhatsAppService
 
             return false;
         }
+
+        $data = $response->json();
+
+        if (
+            is_array($data)
+            && array_key_exists('status', $data)
+            && filter_var($data['status'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === false
+        ) {
+            $alasan = trim((string) ($data['reason'] ?? $data['detail'] ?? ''));
+            self::catatKegagalan(
+                'fonnte',
+                $nomor,
+                $alasan !== '' ? 'Fonnte menolak: '.$alasan : 'Fonnte mengembalikan status false.',
+                $token,
+            );
+
+            return false;
+        }
+
+        Log::info('Notifikasi WhatsApp diterima provider.', [
+            'driver' => 'fonnte',
+            'tujuan' => self::maskNomor($nomor),
+            'http_status' => $response->status(),
+        ]);
 
         return true;
     }
